@@ -87,7 +87,7 @@ export function UpgradeModal({
           </h2>
           <p className="mt-1 text-sm text-slate-400">
             {reasonMessage ||
-              "Start with 3 free clips. Top up with one-time credits or save up to 32% with Monthly / Yearly plans."}
+              "Start with 10 free clips. Top up with one-time credits or save up to 32% with Monthly / Yearly plans."}
           </p>
           {billing && (
             <p className="mt-2 text-xs text-slate-400">

@@ -2,22 +2,29 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Clapperboard, Coins, Crown, Sparkles } from "lucide-react";
-import type { UserBillingState } from "@/lib/types";
+import { Clapperboard, Coins, Crown, Sparkles, UserCircle2 } from "lucide-react";
+import type { UserBillingState, UserProfile } from "@/lib/types";
 import { getAvailableClipQuota } from "@/lib/billing";
 
 interface NavbarProps {
   billing: UserBillingState | null;
+  user?: UserProfile | null;
   onOpenUpgrade?: () => void;
+  onOpenAccount?: () => void;
 }
 
-export function Navbar({ billing, onOpenUpgrade }: NavbarProps) {
+export function Navbar({
+  billing,
+  user,
+  onOpenUpgrade,
+  onOpenAccount,
+}: NavbarProps) {
   const pathname = usePathname();
   const quota = billing ? getAvailableClipQuota(billing) : null;
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-[#07090f]/90 backdrop-blur-md">
-      <div className="mx-auto flex max-w-[1440px] items-center justify-between px-4 py-3 sm:px-6">
+      <div className="mx-auto flex max-w-[1480px] items-center justify-between px-4 py-3 sm:px-6">
         <div className="flex items-center gap-6">
           <Link href="/" className="flex items-center gap-2.5 group">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 text-slate-950 shadow-lg shadow-amber-500/20 transition group-hover:scale-105">
@@ -29,7 +36,7 @@ export function Navbar({ billing, onOpenUpgrade }: NavbarProps) {
                   ClipRewards
                 </span>
                 <span className="rounded-md bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-300 border border-amber-400/30">
-                  Studio
+                  Pro Studio
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 hidden sm:block">
@@ -62,7 +69,21 @@ export function Navbar({ billing, onOpenUpgrade }: NavbarProps) {
           </nav>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
+          {user && onOpenAccount && (
+            <button
+              type="button"
+              onClick={onOpenAccount}
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-slate-800 bg-slate-900/90 px-3 py-1.5 text-xs text-slate-300 hover:border-slate-700 hover:text-white cursor-pointer"
+              title="Switch creator account"
+            >
+              <UserCircle2 className="h-3.5 w-3.5 text-cyan-400" />
+              <span className="max-w-[110px] truncate font-medium">
+                {user.name}
+              </span>
+            </button>
+          )}
+
           {quota && billing && (
             <div className="flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900/90 px-3 py-1.5 text-xs">
               {quota.isUnlimited ? (
@@ -73,7 +94,7 @@ export function Navbar({ billing, onOpenUpgrade }: NavbarProps) {
               <span className="font-semibold text-white">
                 {quota.isUnlimited ? "Unlimited" : `${quota.totalRemaining} Clips Left`}
               </span>
-              <span className="hidden sm:inline text-slate-400">
+              <span className="hidden lg:inline text-slate-400">
                 • {quota.sourceLabel}
               </span>
             </div>

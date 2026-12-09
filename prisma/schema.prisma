@@ -1,0 +1,65 @@
+// Production PostgreSQL / Supabase schema for ClipRewards Studio
+// Swap src/lib/store.ts with Prisma Client when scaling beyond local .workspace/db.json.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String          @id @default(cuid())
+  email        String          @unique
+  name         String?
+  createdAt    DateTime        @default(now())
+  billing      BillingAccount?
+  exports      ExportedClip[]
+  transactions Transaction[]
+}
+
+model BillingAccount {
+  id                        String   @id @default(cuid())
+  userId                    String   @unique
+  user                      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan                      String   @default("free")
+  freeClipsRemaining        Int      @default(10)
+  creditsBalance            Int      @default(0)
+  monthlyAllowanceRemaining Int      @default(0)
+  totalClipsExported        Int      @default(0)
+  subscriptionStatus        String   @default("none")
+  billingCycle              String   @default("none")
+  renewalDate               DateTime?
+  stripeCustomerId          String?
+  stripeSubscriptionId      String?
+  updatedAt                 DateTime @updatedAt
+}
+
+model Transaction {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type         String
+  label        String
+  deltaCredits Int
+  amountUsd    Float    @default(0)
+  createdAt    DateTime @default(now())
+}
+
+model ExportedClip {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sourceId   String
+  title      String
+  startTime  Float
+  endTime    Float
+  duration   Float
+  cropMode   String   @default("blur")
+  campaignId String?
+  storageUrl String
+  sizeBytes  Int
+  createdAt  DateTime @default(now())
+}

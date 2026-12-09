@@ -82,7 +82,7 @@ export default function PricingPage() {
         setBilling(data.billing);
         setBanner(
           action === "reset_demo"
-            ? "Demo account reset to 3 Free Starter Clips."
+            ? "Demo account reset to 10 Free Starter Clips."
             : "Subscription canceled. Reverted to Free tier."
         );
       }
@@ -115,7 +115,7 @@ export default function PricingPage() {
               Free Starter Clips, Credit Packs & Subscriptions
             </h1>
             <p className="mt-1 text-sm text-slate-400">
-              Start free with 3 full HD 9:16 exports. Scale up with non-expiring credit packs or Monthly / Yearly plans.
+              Start free with 10 full HD 9:16 exports. Scale up with non-expiring credit packs or Monthly / Yearly plans.
             </p>
           </div>
 
@@ -229,11 +229,11 @@ export default function PricingPage() {
                 </p>
                 <div className="mt-4 flex items-baseline gap-1">
                   <span className="text-4xl font-extrabold text-white">$0</span>
-                  <span className="text-xs text-slate-400">/ 3 free clips</span>
+                  <span className="text-xs text-slate-400">/ 10 free clips</span>
                 </div>
                 <ul className="mt-5 space-y-2 text-xs text-slate-300">
                   <li className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-emerald-400" />3 free 9:16 HD clip exports
+                    <Check className="h-4 w-4 text-emerald-400" />10 free 9:16 HD clip exports
                   </li>
                   <li className="flex items-center gap-2">
                     <Check className="h-4 w-4 text-emerald-400" />

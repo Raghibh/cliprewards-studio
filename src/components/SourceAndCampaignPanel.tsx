@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   DollarSign,
   Flame,
+  Layers,
   Loader2,
   PlayCircle,
   Sparkles,
@@ -16,14 +17,17 @@ import {
 import { evaluateCampaignCompliance, SAMPLE_CAMPAIGNS } from "@/lib/campaigns";
 import type {
   ContentRewardsCampaign,
+  CropMode,
   VideoSource,
   ViralHookCandidate,
 } from "@/lib/types";
 
 interface SourceAndCampaignPanelProps {
   source: VideoSource | null;
+  brollSource: VideoSource | null;
+  cropMode: CropMode;
   onYoutubeSubmit: (url: string) => Promise<void>;
-  onDesktopUpload: (file: File) => Promise<void>;
+  onDesktopUpload: (file: File, kind?: "desktop" | "broll") => Promise<void>;
   onLoadDemo: () => Promise<void>;
   onTranscribe: (mode: "auto" | "local" | "openai") => Promise<void>;
   isLoadingSource: boolean;
@@ -31,7 +35,11 @@ interface SourceAndCampaignPanelProps {
   transcriptionEngine: string | null;
   openaiConfigured: boolean;
   hooks: ViralHookCandidate[];
+  selectedHookIds: string[];
+  onToggleHookSelect: (hookId: string) => void;
   onApplyHook: (hook: ViralHookCandidate) => void;
+  onBatchExportHooks: () => Promise<void>;
+  isBatchExporting: boolean;
   selectedCampaign: ContentRewardsCampaign | null;
   onSelectCampaign: (c: ContentRewardsCampaign | null) => void;
   clipDuration: number;
@@ -44,6 +52,8 @@ interface SourceAndCampaignPanelProps {
 
 export function SourceAndCampaignPanel({
   source,
+  brollSource,
+  cropMode,
   onYoutubeSubmit,
   onDesktopUpload,
   onLoadDemo,
@@ -53,7 +63,11 @@ export function SourceAndCampaignPanel({
   transcriptionEngine,
   openaiConfigured,
   hooks,
+  selectedHookIds,
+  onToggleHookSelect,
   onApplyHook,
+  onBatchExportHooks,
+  isBatchExporting,
   selectedCampaign,
   onSelectCampaign,
   clipDuration,
@@ -69,6 +83,7 @@ export function SourceAndCampaignPanel({
   const [estimatedViewsK, setEstimatedViewsK] = useState(250);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const brollInputRef = useRef<HTMLInputElement | null>(null);
 
   const compliance = evaluateCampaignCompliance(
     clipDuration,
@@ -167,7 +182,7 @@ export function SourceAndCampaignPanel({
               e.preventDefault();
               setIsDraggingFile(false);
               const f = e.dataTransfer.files?.[0];
-              if (f) onDesktopUpload(f);
+              if (f) onDesktopUpload(f, "desktop");
             }}
             onClick={() => fileInputRef.current?.click()}
             className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-5 text-center transition ${
@@ -183,7 +198,7 @@ export function SourceAndCampaignPanel({
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) onDesktopUpload(f);
+                if (f) onDesktopUpload(f, "desktop");
               }}
             />
             {isLoadingSource ? (
@@ -196,6 +211,40 @@ export function SourceAndCampaignPanel({
             </p>
             <p className="mt-1 text-[11px] text-slate-400">
               or click to browse from your desktop
+            </p>
+          </div>
+        )}
+
+        {/* Optional Split-Screen B-Roll Uploader */}
+        {cropMode === "split" && (
+          <div className="mt-3 rounded-xl border border-cyan-500/30 bg-cyan-500/5 p-3">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-cyan-300">
+                <Layers className="h-3.5 w-3.5" />
+                Split-Screen Bottom B-Roll
+              </span>
+              <button
+                type="button"
+                onClick={() => brollInputRef.current?.click()}
+                className="rounded-lg bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-700 cursor-pointer"
+              >
+                {brollSource ? "Replace B-Roll" : "Upload Gameplay / B-Roll"}
+              </button>
+              <input
+                ref={brollInputRef}
+                type="file"
+                accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.mkv"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) onDesktopUpload(f, "broll");
+                }}
+              />
+            </div>
+            <p className="mt-1 text-[10px] text-slate-400">
+              {brollSource
+                ? `Loaded: ${brollSource.title} (${brollSource.duration.toFixed(1)}s)`
+                : "Optional — leaves smooth procedural gradient motion underneath if omitted."}
             </p>
           </div>
         )}
@@ -242,49 +291,86 @@ export function SourceAndCampaignPanel({
             </div>
             {transcriptionEngine && (
               <p className="mt-1.5 text-[10px] text-emerald-400">
-                ✓ Captions generated via {transcriptionEngine} engine
+                ✓ Captions generated via {transcriptionEngine}
               </p>
             )}
           </div>
         )}
       </div>
 
-      {/* 2. AI Viral Hook Suggestions */}
+      {/* 2. AI Viral Hook Finder + Multi-Clip Batch Export */}
       {hooks.length > 0 && (
         <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-          <div className="mb-2.5 flex items-center gap-2">
-            <Flame className="h-4 w-4 text-orange-400" />
-            <h2 className="text-sm font-bold text-white">AI Viral Hook Finder</h2>
-          </div>
-          <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-            {hooks.map((h) => (
-              <div
-                key={h.id}
-                className="rounded-xl border border-slate-800 bg-slate-950/80 p-3 hover:border-amber-400/50 transition"
+          <div className="mb-2.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Flame className="h-4 w-4 text-orange-400" />
+              <h2 className="text-sm font-bold text-white">AI Viral Hook Finder</h2>
+            </div>
+            {selectedHookIds.length > 0 && (
+              <button
+                type="button"
+                disabled={isBatchExporting}
+                onClick={onBatchExportHooks}
+                className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-amber-400 to-orange-500 px-2.5 py-1 text-[11px] font-extrabold text-slate-950 hover:brightness-110 disabled:opacity-50 cursor-pointer"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-white">{h.title}</span>
-                  <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300 border border-emerald-500/30">
-                    Score {h.score}/100
-                  </span>
+                {isBatchExporting ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3 w-3" />
+                )}
+                <span>
+                  {isBatchExporting
+                    ? "Batch Rendering..."
+                    : `Batch Export (${selectedHookIds.length})`}
+                </span>
+              </button>
+            )}
+          </div>
+
+          <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+            {hooks.map((h) => {
+              const checked = selectedHookIds.includes(h.id);
+              return (
+                <div
+                  key={h.id}
+                  className={`rounded-xl border p-3 transition ${
+                    checked
+                      ? "border-amber-400/70 bg-amber-400/10"
+                      : "border-slate-800 bg-slate-950/80 hover:border-slate-700"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => onToggleHookSelect(h.id)}
+                        className="h-3.5 w-3.5 rounded accent-amber-400 cursor-pointer"
+                      />
+                      <span className="text-xs font-bold text-white">{h.title}</span>
+                    </label>
+                    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300 border border-emerald-500/30">
+                      Score {h.score}/100
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-400">{h.reason}</p>
+                  <div className="mt-2 flex items-center justify-between text-[11px]">
+                    <span className="font-mono text-slate-400">
+                      {h.start.toFixed(1)}s – {h.end.toFixed(1)}s (
+                      {(h.end - h.start).toFixed(1)}s)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onApplyHook(h)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1 font-semibold text-amber-300 hover:bg-slate-700 cursor-pointer"
+                    >
+                      <Sparkles className="h-3 w-3" />
+                      Load Clip
+                    </button>
+                  </div>
                 </div>
-                <p className="mt-1 text-[11px] text-slate-400">{h.reason}</p>
-                <div className="mt-2 flex items-center justify-between text-[11px]">
-                  <span className="font-mono text-slate-400">
-                    {h.start.toFixed(1)}s – {h.end.toFixed(1)}s (
-                    {(h.end - h.start).toFixed(1)}s)
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onApplyHook(h)}
-                    className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1 font-semibold text-amber-300 hover:bg-slate-700 cursor-pointer"
-                  >
-                    <Sparkles className="h-3 w-3" />
-                    Load Clip
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -329,7 +415,6 @@ export function SourceAndCampaignPanel({
           ))}
         </select>
 
-        {/* Hook Banner & Watermark Inputs */}
         <div className="space-y-2">
           <div>
             <label className="mb-1 block text-[11px] font-medium text-slate-400">
@@ -357,7 +442,6 @@ export function SourceAndCampaignPanel({
           </div>
         </div>
 
-        {/* Compliance Checklist */}
         <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3 space-y-1.5">
           <p className="text-[11px] font-semibold text-slate-300">
             Campaign Readiness Checklist
@@ -376,7 +460,6 @@ export function SourceAndCampaignPanel({
           ))}
         </div>
 
-        {/* CPM Earnings Estimator */}
         <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3">
           <div className="flex items-center justify-between text-xs">
             <span className="text-slate-300">

@@ -15,7 +15,7 @@ export interface PricingProduct {
   stripePriceEnv?: string;
 }
 
-export const FREE_STARTER_CLIPS = 3;
+export const FREE_STARTER_CLIPS = 10;
 
 export const PRICING_CATALOG: PricingProduct[] = [
   {

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { z } from "zod";
+import { getCurrentUserId } from "@/lib/auth";
 import { applyProductPurchase, getAvailableClipQuota, getProductById } from "@/lib/billing";
 import { getBillingState, saveBillingState } from "@/lib/store";
 
@@ -23,10 +24,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Product not found." }, { status: 404 });
     }
 
+    const userId = await getCurrentUserId();
     const stripeKey = process.env.STRIPE_SECRET_KEY;
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 
-    // Real Stripe Checkout when STRIPE_SECRET_KEY is configured
     if (stripeKey) {
       const stripe = new Stripe(stripeKey);
       const configuredPriceId = product.stripePriceEnv
@@ -58,8 +59,10 @@ export async function POST(request: Request) {
       const session = await stripe.checkout.sessions.create({
         mode,
         line_items: [lineItem],
+        client_reference_id: userId,
         metadata: {
           productId: product.id,
+          userId,
         },
         success_url: `${appUrl}/pricing?checkout=success&product=${encodeURIComponent(product.id)}`,
         cancel_url: `${appUrl}/pricing?checkout=canceled`,
@@ -71,9 +74,8 @@ export async function POST(request: Request) {
       });
     }
 
-    // Instant Sandbox/Demo Checkout when Stripe keys are not set yet
-    const current = getBillingState();
-    const updated = saveBillingState(applyProductPurchase(current, product));
+    const current = getBillingState(userId);
+    const updated = saveBillingState(applyProductPurchase(current, product), userId);
     return NextResponse.json({
       mode: "demo",
       product,

@@ -38,9 +38,23 @@ export interface ViralHookCandidate {
   reason: string;
 }
 
+export interface SilenceSegment {
+  start: number;
+  end: number;
+  duration: number;
+}
+
+export interface AudioAnalysisResult {
+  peaks: number[];
+  silences: SilenceSegment[];
+  duration: number;
+}
+
+export type CropMode = "blur" | "crop" | "split";
+
 export interface VideoSource {
   id: string;
-  kind: "youtube" | "desktop" | "sample";
+  kind: "youtube" | "desktop" | "sample" | "broll";
   title: string;
   channel: string;
   sourceUrl?: string;
@@ -49,6 +63,7 @@ export interface VideoSource {
   duration: number;
   width: number;
   height: number;
+  focusXPercent?: number;
   createdAt: string;
 }
 
@@ -68,6 +83,13 @@ export interface ContentRewardsCampaign {
 }
 
 export type PlanTier = "free" | "pro_monthly" | "pro_yearly" | "studio_monthly" | "studio_yearly";
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  name: string;
+  createdAt: string;
+}
 
 export interface UserBillingState {
   userId: string;
@@ -94,6 +116,7 @@ export interface BillingTransaction {
 
 export interface ExportedClipRecord {
   id: string;
+  userId?: string;
   sourceId: string;
   title: string;
   startTime: number;
@@ -101,6 +124,7 @@ export interface ExportedClipRecord {
   duration: number;
   downloadUrl: string;
   campaignId?: string;
+  cropMode?: CropMode;
   createdAt: string;
   sizeBytes: number;
 }

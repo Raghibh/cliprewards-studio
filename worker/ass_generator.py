@@ -2,7 +2,8 @@
 ASS (Advanced SubStation Alpha) subtitle generator for ClipRewards Studio.
 
 Produces word-by-word animated line-by-line captions, optional top hook banners,
-and optional campaign handle watermarks positioned onto a 1080x1920 vertical canvas.
+optional campaign handle watermarks, and silence-removal timestamp remapping
+onto a 1080x1920 vertical canvas.
 """
 
 from __future__ import annotations
@@ -48,6 +49,98 @@ def escape_ass_text(text: str) -> str:
         .replace("}", "\\}")
         .replace("\n", "\\N")
     )
+
+
+def compute_keep_segments(
+    clip_start: float,
+    clip_end: float,
+    silences: list[dict[str, Any]],
+) -> list[tuple[float, float]]:
+    """Return non-silent [start, end] intervals within [clip_start, clip_end]."""
+    if clip_end <= clip_start:
+        return []
+
+    blocked: list[tuple[float, float]] = []
+    for s in silences:
+        s_start = max(clip_start, float(s.get("start", 0.0)))
+        s_end = min(clip_end, float(s.get("end", 0.0)))
+        if s_end - s_start >= 0.25:
+            blocked.append((s_start, s_end))
+
+    blocked.sort()
+    merged: list[tuple[float, float]] = []
+    for b_start, b_end in blocked:
+        if merged and b_start <= merged[-1][1] + 0.05:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], b_end))
+        else:
+            merged.append((b_start, b_end))
+
+    keep: list[tuple[float, float]] = []
+    cursor = clip_start
+    for b_start, b_end in merged:
+        if b_start - cursor >= 0.25:
+            keep.append((round(cursor, 3), round(b_start, 3)))
+        cursor = max(cursor, b_end)
+
+    if clip_end - cursor >= 0.25:
+        keep.append((round(cursor, 3), round(clip_end, 3)))
+
+    return keep or [(round(clip_start, 3), round(clip_end, 3))]
+
+
+def map_time_through_segments(t: float, keep_segments: list[tuple[float, float]]) -> float:
+    """Map an absolute source timestamp into compacted timeline seconds."""
+    offset = 0.0
+    for seg_start, seg_end in keep_segments:
+        if t <= seg_start:
+            return offset
+        if t <= seg_end:
+            return offset + (t - seg_start)
+        offset += seg_end - seg_start
+    return offset
+
+
+def remap_cues_to_keep_segments(
+    cues: list[dict[str, Any]],
+    keep_segments: list[tuple[float, float]],
+) -> list[dict[str, Any]]:
+    """
+    Shift cue and word timestamps so they match the compacted timeline
+    produced after silence removal. Returns cues whose start/end are relative to 0.
+    """
+    remapped: list[dict[str, Any]] = []
+    for cue in cues:
+        c_start = float(cue.get("start", 0.0))
+        c_end = float(cue.get("end", 0.0))
+        new_start = map_time_through_segments(c_start, keep_segments)
+        new_end = map_time_through_segments(c_end, keep_segments)
+        if new_end - new_start < 0.05:
+            continue
+
+        new_words = []
+        for w in cue.get("words") or []:
+            ws = map_time_through_segments(float(w.get("start", c_start)), keep_segments)
+            we = map_time_through_segments(float(w.get("end", c_end)), keep_segments)
+            if we <= ws:
+                we = ws + 0.05
+            new_words.append(
+                {
+                    "word": w.get("word", ""),
+                    "start": round(ws, 3),
+                    "end": round(we, 3),
+                    "emphasis": bool(w.get("emphasis", False)),
+                }
+            )
+
+        remapped.append(
+            {
+                **cue,
+                "start": round(new_start, 3),
+                "end": round(new_end, 3),
+                "words": new_words,
+            }
+        )
+    return remapped
 
 
 def chunk_words_into_lines(
@@ -103,7 +196,6 @@ def chunk_words_into_lines(
         current_words.append(word_obj)
         current_chars += len(token) + (1 if len(current_words) > 1 else 0)
 
-        # Break naturally on sentence punctuation
         if token[-1] in {".", "!", "?"} and idx < len(words) - 1:
             lines.append(
                 {
@@ -141,10 +233,6 @@ def generate_ass_content(
 ) -> str:
     """
     Build a complete ASS subtitle document relative to [clip_start, clip_end].
-
-    Each cue supports word-level karaoke/active-word highlighting by emitting one
-    dialogue event per active word slice so the exact current word pops in color
-    and scale while the rest of the line remains readable.
     """
     font_family = str(style_config.get("fontFamily", "Arial Black"))
     font_size = int(style_config.get("fontSize", 68))
@@ -225,7 +313,6 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 )
             continue
 
-        # Emit a slice for each word so the active word highlights line-by-line
         valid_words = [
             w for w in words
             if float(w.get("end", 0.0)) > clip_start and float(w.get("start", 0.0)) < clip_end

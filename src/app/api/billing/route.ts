@@ -1,17 +1,21 @@
 import { NextResponse } from "next/server";
+import { getCurrentUserId } from "@/lib/auth";
 import { FREE_STARTER_CLIPS, getAvailableClipQuota, PRICING_CATALOG } from "@/lib/billing";
-import { getBillingState, listExports, saveBillingState } from "@/lib/store";
+import { getBillingState, getOrCreateUser, listExports, saveBillingState } from "@/lib/store";
 
 export const runtime = "nodejs";
 
 export async function GET() {
-  const billing = getBillingState();
+  const userId = await getCurrentUserId();
+  const user = getOrCreateUser(userId);
+  const billing = getBillingState(userId);
   const quota = getAvailableClipQuota(billing);
   return NextResponse.json({
+    user,
     billing,
     quota,
     catalog: PRICING_CATALOG,
-    exports: listExports(),
+    exports: listExports(userId),
     stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY),
   });
 }
@@ -19,41 +23,48 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as { action?: string };
-    const current = getBillingState();
+    const userId = await getCurrentUserId();
+    const current = getBillingState(userId);
 
     if (body.action === "cancel_subscription") {
-      const updated = saveBillingState({
-        ...current,
-        plan: "free",
-        subscriptionStatus: "canceled",
-        billingCycle: "none",
-        monthlyAllowanceRemaining: 0,
-        renewalDate: null,
-      });
+      const updated = saveBillingState(
+        {
+          ...current,
+          plan: "free",
+          subscriptionStatus: "canceled",
+          billingCycle: "none",
+          monthlyAllowanceRemaining: 0,
+          renewalDate: null,
+        },
+        userId
+      );
       return NextResponse.json({ billing: updated, quota: getAvailableClipQuota(updated) });
     }
 
     if (body.action === "reset_demo") {
-      const updated = saveBillingState({
-        ...current,
-        plan: "free",
-        freeClipsRemaining: FREE_STARTER_CLIPS,
-        creditsBalance: 0,
-        monthlyAllowanceRemaining: 0,
-        subscriptionStatus: "none",
-        billingCycle: "none",
-        renewalDate: null,
-        transactions: [
-          {
-            id: `tx_reset_${Date.now()}`,
-            type: "free_grant",
-            label: `Demo Reset (${FREE_STARTER_CLIPS} Free Clips)`,
-            deltaCredits: FREE_STARTER_CLIPS,
-            amountUsd: 0,
-            createdAt: new Date().toISOString(),
-          },
-        ],
-      });
+      const updated = saveBillingState(
+        {
+          ...current,
+          plan: "free",
+          freeClipsRemaining: FREE_STARTER_CLIPS,
+          creditsBalance: 0,
+          monthlyAllowanceRemaining: 0,
+          subscriptionStatus: "none",
+          billingCycle: "none",
+          renewalDate: null,
+          transactions: [
+            {
+              id: `tx_reset_${Date.now()}`,
+              type: "free_grant",
+              label: `Demo Reset (${FREE_STARTER_CLIPS} Free Clips)`,
+              deltaCredits: FREE_STARTER_CLIPS,
+              amountUsd: 0,
+              createdAt: new Date().toISOString(),
+            },
+          ],
+        },
+        userId
+      );
       return NextResponse.json({ billing: updated, quota: getAvailableClipQuota(updated) });
     }
 

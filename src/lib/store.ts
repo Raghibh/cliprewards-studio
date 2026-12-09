@@ -1,7 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { FREE_STARTER_CLIPS } from "./billing";
-import type { ExportedClipRecord, UserBillingState, VideoSource } from "./types";
+import type {
+  ExportedClipRecord,
+  UserBillingState,
+  UserProfile,
+  VideoSource,
+} from "./types";
 
 export const WORKSPACE_DIR = path.join(process.cwd(), ".workspace");
 export const UPLOADS_DIR = path.join(WORKSPACE_DIR, "uploads");
@@ -9,7 +14,8 @@ export const RENDERS_DIR = path.join(WORKSPACE_DIR, "renders");
 const DB_PATH = path.join(WORKSPACE_DIR, "db.json");
 
 interface WorkspaceDb {
-  billing: UserBillingState;
+  users: Record<string, UserProfile>;
+  billingByUser: Record<string, UserBillingState>;
   sources: VideoSource[];
   exports: ExportedClipRecord[];
 }
@@ -20,28 +26,43 @@ function ensureDirs(): void {
   fs.mkdirSync(RENDERS_DIR, { recursive: true });
 }
 
-function createInitialDb(): WorkspaceDb {
+export function createInitialBillingForUser(userId: string): UserBillingState {
   return {
-    billing: {
-      userId: "local-creator",
-      plan: "free",
-      freeClipsRemaining: FREE_STARTER_CLIPS,
-      creditsBalance: 0,
-      monthlyAllowanceRemaining: 0,
-      totalClipsExported: 0,
-      subscriptionStatus: "none",
-      billingCycle: "none",
-      renewalDate: null,
-      transactions: [
-        {
-          id: "tx_welcome",
-          type: "free_grant",
-          label: `Welcome Starter Grant (${FREE_STARTER_CLIPS} Free Clips)`,
-          deltaCredits: FREE_STARTER_CLIPS,
-          amountUsd: 0,
-          createdAt: new Date().toISOString(),
-        },
-      ],
+    userId,
+    plan: "free",
+    freeClipsRemaining: FREE_STARTER_CLIPS,
+    creditsBalance: 0,
+    monthlyAllowanceRemaining: 0,
+    totalClipsExported: 0,
+    subscriptionStatus: "none",
+    billingCycle: "none",
+    renewalDate: null,
+    transactions: [
+      {
+        id: `tx_welcome_${userId}`,
+        type: "free_grant",
+        label: `Welcome Starter Grant (${FREE_STARTER_CLIPS} Free Clips)`,
+        deltaCredits: FREE_STARTER_CLIPS,
+        amountUsd: 0,
+        createdAt: new Date().toISOString(),
+      },
+    ],
+  };
+}
+
+function createInitialDb(): WorkspaceDb {
+  const defaultId = "demo_creator";
+  return {
+    users: {
+      [defaultId]: {
+        id: defaultId,
+        email: "demo@cliprewards.studio",
+        name: "Demo Clipper",
+        createdAt: new Date().toISOString(),
+      },
+    },
+    billingByUser: {
+      [defaultId]: createInitialBillingForUser(defaultId),
     },
     sources: [],
     exports: [],
@@ -56,8 +77,29 @@ export function readDb(): WorkspaceDb {
     return initial;
   }
   try {
-    const raw = fs.readFileSync(DB_PATH, "utf-8");
-    return JSON.parse(raw) as WorkspaceDb;
+    const raw = JSON.parse(fs.readFileSync(DB_PATH, "utf-8")) as Partial<WorkspaceDb> & {
+      billing?: UserBillingState;
+    };
+    // Seamless migration from v1 single-user db.json
+    if (!raw.billingByUser) {
+      const migrated = createInitialDb();
+      if (raw.billing) {
+        migrated.billingByUser.demo_creator = {
+          ...raw.billing,
+          userId: "demo_creator",
+        };
+      }
+      migrated.sources = raw.sources || [];
+      migrated.exports = raw.exports || [];
+      fs.writeFileSync(DB_PATH, JSON.stringify(migrated, null, 2), "utf-8");
+      return migrated;
+    }
+    return {
+      users: raw.users || createInitialDb().users,
+      billingByUser: raw.billingByUser,
+      sources: raw.sources || [],
+      exports: raw.exports || [],
+    };
   } catch {
     const fallback = createInitialDb();
     fs.writeFileSync(DB_PATH, JSON.stringify(fallback, null, 2), "utf-8");
@@ -70,20 +112,49 @@ export function writeDb(db: WorkspaceDb): void {
   fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2), "utf-8");
 }
 
-export function getBillingState(): UserBillingState {
-  return readDb().billing;
+export function getOrCreateUser(
+  userId: string,
+  email?: string,
+  name?: string
+): UserProfile {
+  const db = readDb();
+  if (!db.users[userId]) {
+    db.users[userId] = {
+      id: userId,
+      email: email || `${userId}@cliprewards.local`,
+      name: name || (email ? email.split("@")[0] : "Creator"),
+      createdAt: new Date().toISOString(),
+    };
+    if (!db.billingByUser[userId]) {
+      db.billingByUser[userId] = createInitialBillingForUser(userId);
+    }
+    writeDb(db);
+  }
+  return db.users[userId];
 }
 
-export function saveBillingState(billing: UserBillingState): UserBillingState {
+export function getBillingState(userId = "demo_creator"): UserBillingState {
   const db = readDb();
-  db.billing = billing;
+  if (!db.billingByUser[userId]) {
+    db.billingByUser[userId] = createInitialBillingForUser(userId);
+    writeDb(db);
+  }
+  return db.billingByUser[userId];
+}
+
+export function saveBillingState(
+  billing: UserBillingState,
+  userId = billing.userId || "demo_creator"
+): UserBillingState {
+  const db = readDb();
+  db.billingByUser[userId] = { ...billing, userId };
   writeDb(db);
-  return billing;
+  return db.billingByUser[userId];
 }
 
 export function addVideoSource(source: VideoSource): void {
   const db = readDb();
-  db.sources = [source, ...db.sources.filter((s) => s.id !== source.id)].slice(0, 30);
+  db.sources = [source, ...db.sources.filter((s) => s.id !== source.id)].slice(0, 40);
   writeDb(db);
 }
 
@@ -93,10 +164,12 @@ export function getVideoSource(id: string): VideoSource | undefined {
 
 export function addExportRecord(record: ExportedClipRecord): void {
   const db = readDb();
-  db.exports = [record, ...db.exports].slice(0, 50);
+  db.exports = [record, ...db.exports].slice(0, 80);
   writeDb(db);
 }
 
-export function listExports(): ExportedClipRecord[] {
-  return readDb().exports;
+export function listExports(userId?: string): ExportedClipRecord[] {
+  const all = readDb().exports;
+  if (!userId) return all;
+  return all.filter((e) => !e.userId || e.userId === userId);
 }

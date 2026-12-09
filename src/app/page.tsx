@@ -10,32 +10,42 @@ import {
   Scissors,
   Sparkles,
 } from "lucide-react";
+import { AccountModal } from "@/components/AccountModal";
 import { CaptionEditorPanel } from "@/components/CaptionEditorPanel";
 import { Navbar } from "@/components/Navbar";
 import { SourceAndCampaignPanel } from "@/components/SourceAndCampaignPanel";
 import { UpgradeModal } from "@/components/UpgradeModal";
 import { VerticalPreviewPlayer } from "@/components/VerticalPreviewPlayer";
+import { WaveformTimeline } from "@/components/WaveformTimeline";
 import { getAvailableClipQuota } from "@/lib/billing";
 import { CAPTION_PRESETS } from "@/lib/presets";
 import type {
+  AudioAnalysisResult,
   CaptionCue,
   CaptionStyleConfig,
   ContentRewardsCampaign,
+  CropMode,
   ExportedClipRecord,
   UserBillingState,
+  UserProfile,
   VideoSource,
   ViralHookCandidate,
 } from "@/lib/types";
 
 export default function ClipStudioPage() {
+  const [user, setUser] = useState<UserProfile | null>(null);
   const [billing, setBilling] = useState<UserBillingState | null>(null);
   const [stripeConfigured, setStripeConfigured] = useState(false);
   const [openaiConfigured, setOpenaiConfigured] = useState(false);
 
   const [source, setSource] = useState<VideoSource | null>(null);
+  const [brollSource, setBrollSource] = useState<VideoSource | null>(null);
   const [cues, setCues] = useState<CaptionCue[]>([]);
   const [hooks, setHooks] = useState<ViralHookCandidate[]>([]);
+  const [selectedHookIds, setSelectedHookIds] = useState<string[]>([]);
   const [transcriptionEngine, setTranscriptionEngine] = useState<string | null>(null);
+  const [waveform, setWaveform] = useState<AudioAnalysisResult | null>(null);
+  const [removeSilences, setRemoveSilences] = useState(false);
 
   const [clipTitle, setClipTitle] = useState("Viral Short #1");
   const [startTime, setStartTime] = useState(0);
@@ -48,7 +58,8 @@ export default function ClipStudioPage() {
   const [styleConfig, setStyleConfig] = useState<CaptionStyleConfig>(
     CAPTION_PRESETS[0].style
   );
-  const [cropMode, setCropMode] = useState<"blur" | "crop">("blur");
+  const [cropMode, setCropMode] = useState<CropMode>("blur");
+  const [focusXPercent, setFocusXPercent] = useState(50);
   const [hookText, setHookText] = useState("");
   const [watermarkText, setWatermarkText] = useState("");
   const [selectedCampaign, setSelectedCampaign] =
@@ -56,13 +67,19 @@ export default function ClipStudioPage() {
 
   const [isLoadingSource, setIsLoadingSource] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
+  const [isAnalyzingAudio, setIsAnalyzingAudio] = useState(false);
+  const [isFaceTracking, setIsFaceTracking] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [isBatchExporting, setIsBatchExporting] = useState(false);
+
   const [statusError, setStatusError] = useState<string | null>(null);
+  const [statusInfo, setStatusInfo] = useState<string | null>(null);
   const [lastExport, setLastExport] = useState<ExportedClipRecord | null>(null);
   const [exportsList, setExportsList] = useState<ExportedClipRecord[]>([]);
 
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [upgradeReason, setUpgradeReason] = useState<string | undefined>(undefined);
+  const [accountOpen, setAccountOpen] = useState(false);
 
   const loadBootstrap = useCallback(async () => {
     try {
@@ -72,6 +89,7 @@ export default function ClipStudioPage() {
       ]);
       if (billRes.ok) {
         const bData = await billRes.json();
+        setUser(bData.user || null);
         setBilling(bData.billing);
         setExportsList(bData.exports || []);
         setStripeConfigured(Boolean(bData.stripeConfigured));
@@ -94,6 +112,25 @@ export default function ClipStudioPage() {
     setCurrentTime(time);
   }, []);
 
+  const analyzeAudioForSource = async (sourceId: string) => {
+    setIsAnalyzingAudio(true);
+    try {
+      const res = await fetch("/api/waveform", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sourceId, minSilence: 0.6, bins: 120 }),
+      });
+      if (res.ok) {
+        const wf = (await res.json()) as AudioAnalysisResult;
+        setWaveform(wf);
+      }
+    } catch {
+      // optional waveform enrichment
+    } finally {
+      setIsAnalyzingAudio(false);
+    }
+  };
+
   const applyLoadedSource = (loaded: VideoSource) => {
     setSource(loaded);
     setClipTitle(loaded.title.slice(0, 60));
@@ -101,7 +138,9 @@ export default function ClipStudioPage() {
     setStartTime(0);
     setEndTime(Number(maxEnd.toFixed(1)));
     setCurrentTime(0);
+    setFocusXPercent(loaded.focusXPercent ?? 50);
     setStatusError(null);
+    setStatusInfo(null);
     setLastExport(null);
   };
 
@@ -119,7 +158,10 @@ export default function ClipStudioPage() {
       applyLoadedSource(data.source);
       setCues([]);
       setHooks([]);
+      setSelectedHookIds([]);
       setTranscriptionEngine(null);
+      setWaveform(null);
+      analyzeAudioForSource(data.source.id);
     } catch (err) {
       setStatusError(err instanceof Error ? err.message : "Failed to import YouTube video.");
     } finally {
@@ -127,19 +169,33 @@ export default function ClipStudioPage() {
     }
   };
 
-  const handleDesktopUpload = async (file: File) => {
+  const handleDesktopUpload = async (
+    file: File,
+    kind: "desktop" | "broll" = "desktop"
+  ) => {
     setIsLoadingSource(true);
     setStatusError(null);
     try {
       const form = new FormData();
       form.append("file", file);
+      form.append("kind", kind);
       const res = await fetch("/api/upload", { method: "POST", body: form });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Desktop upload failed.");
-      applyLoadedSource(data.source);
-      setCues([]);
-      setHooks([]);
-      setTranscriptionEngine(null);
+      if (!res.ok) throw new Error(data.error || "Upload failed.");
+
+      if (kind === "broll") {
+        setBrollSource(data.source);
+        setCropMode("split");
+        setStatusInfo(`Loaded Split-Screen B-Roll: ${data.source.title}`);
+      } else {
+        applyLoadedSource(data.source);
+        setCues([]);
+        setHooks([]);
+        setSelectedHookIds([]);
+        setTranscriptionEngine(null);
+        setWaveform(null);
+        analyzeAudioForSource(data.source.id);
+      }
     } catch (err) {
       setStatusError(err instanceof Error ? err.message : "Desktop upload failed.");
     } finally {
@@ -157,7 +213,9 @@ export default function ClipStudioPage() {
       applyLoadedSource(data.source);
       setCues(data.cues || []);
       setHooks(data.hooks || []);
-      setTranscriptionEngine("Content Rewards Demo");
+      setSelectedHookIds((data.hooks || []).map((h: ViralHookCandidate) => h.id));
+      setWaveform(data.waveform || null);
+      setTranscriptionEngine(data.engine || "Content Rewards Demo");
       if (data.hooks?.[0]) {
         setStartTime(data.hooks[0].start);
         setEndTime(data.hooks[0].end);
@@ -188,6 +246,8 @@ export default function ClipStudioPage() {
       if (!res.ok) throw new Error(data.error || "Transcription failed.");
       setCues(data.cues || []);
       setHooks(data.hooks || []);
+      setSelectedHookIds((data.hooks || []).slice(0, 2).map((h: ViralHookCandidate) => h.id));
+      if (data.waveform) setWaveform(data.waveform);
       setTranscriptionEngine(data.engine || mode);
       if (data.hooks?.[0]) {
         setStartTime(data.hooks[0].start);
@@ -202,6 +262,35 @@ export default function ClipStudioPage() {
     }
   };
 
+  const handleAutoFaceTrack = async () => {
+    if (!source) return;
+    setIsFaceTracking(true);
+    setStatusError(null);
+    try {
+      const res = await fetch("/api/face-track", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sourceId: source.id,
+          start: startTime,
+          end: endTime,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Face tracking failed.");
+      setFocusXPercent(data.focusXPercent ?? 50);
+      setStatusInfo(
+        data.facesDetected > 0
+          ? `Face-tracked speaker across ${data.facesDetected} samples → centered at ${data.focusXPercent}% (${data.engine}).`
+          : data.note || `Speaker crop centered at ${data.focusXPercent}% (${data.engine}).`
+      );
+    } catch (err) {
+      setStatusError(err instanceof Error ? err.message : "Face tracking failed.");
+    } finally {
+      setIsFaceTracking(false);
+    }
+  };
+
   const handleApplyHook = (hook: ViralHookCandidate) => {
     setStartTime(hook.start);
     setEndTime(hook.end);
@@ -210,12 +299,18 @@ export default function ClipStudioPage() {
     handleSeek(hook.start);
   };
 
+  const handleToggleHookSelect = (hookId: string) => {
+    setSelectedHookIds((prev) =>
+      prev.includes(hookId) ? prev.filter((id) => id !== hookId) : [...prev, hookId]
+    );
+  };
+
   const handleExportClip = async () => {
     if (!source) return;
     const quota = billing ? getAvailableClipQuota(billing) : null;
     if (quota && !quota.canExport) {
       setUpgradeReason(
-        "You have used all 3 free starter clips! Top up credits or activate a Monthly/Yearly subscription to keep exporting."
+        "You have used all 10 free starter clips! Top up credits or activate a Monthly/Yearly subscription to keep exporting."
       );
       setUpgradeOpen(true);
       return;
@@ -223,12 +318,14 @@ export default function ClipStudioPage() {
 
     setIsExporting(true);
     setStatusError(null);
+    setStatusInfo(null);
     try {
       const res = await fetch("/api/render", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sourceId: source.id,
+          brollSourceId: brollSource?.id,
           title: clipTitle.trim() || "Vertical Clip",
           startTime,
           endTime,
@@ -237,6 +334,9 @@ export default function ClipStudioPage() {
           hookText,
           watermarkText,
           cropMode,
+          focusXPercent,
+          removeSilences,
+          silences: waveform?.silences || [],
           campaignId: selectedCampaign?.id,
         }),
       });
@@ -250,11 +350,72 @@ export default function ClipStudioPage() {
       if (!res.ok) throw new Error(data.error || "Render failed.");
       setBilling(data.billing);
       setLastExport(data.exportRecord);
-      setExportsList((prev) => [data.exportRecord, ...prev].slice(0, 15));
+      setExportsList((prev) => [data.exportRecord, ...prev].slice(0, 20));
     } catch (err) {
       setStatusError(err instanceof Error ? err.message : "Clip render failed.");
     } finally {
       setIsExporting(false);
+    }
+  };
+
+  const handleBatchExportHooks = async () => {
+    if (!source || selectedHookIds.length === 0) return;
+    const chosenHooks = hooks.filter((h) => selectedHookIds.includes(h.id));
+    if (chosenHooks.length === 0) return;
+
+    const quota = billing ? getAvailableClipQuota(billing) : null;
+    if (quota && !quota.isUnlimited && quota.totalRemaining < chosenHooks.length) {
+      setUpgradeReason(
+        `Batch exporting ${chosenHooks.length} clips requires ${chosenHooks.length} credits (you have ${quota.totalRemaining} left).`
+      );
+      setUpgradeOpen(true);
+      return;
+    }
+
+    setIsBatchExporting(true);
+    setStatusError(null);
+    setStatusInfo(null);
+    try {
+      const res = await fetch("/api/render-batch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sourceId: source.id,
+          brollSourceId: brollSource?.id,
+          cropMode,
+          focusXPercent,
+          removeSilences,
+          silences: waveform?.silences || [],
+          watermarkText,
+          campaignId: selectedCampaign?.id,
+          cues,
+          style: styleConfig,
+          clips: chosenHooks.map((h) => ({
+            title: h.title,
+            startTime: h.start,
+            endTime: h.end,
+            hookText: h.hookText,
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (res.status === 402 || data.code === "OUT_OF_CREDITS") {
+        if (data.billing) setBilling(data.billing);
+        setUpgradeReason(data.error);
+        setUpgradeOpen(true);
+        return;
+      }
+      if (!res.ok) throw new Error(data.error || "Batch export failed.");
+      setBilling(data.billing);
+      if (data.exported?.length) {
+        setLastExport(data.exported[0]);
+        setExportsList((prev) => [...data.exported, ...prev].slice(0, 20));
+        setStatusInfo(`Batch exported ${data.exported.length} clips! Ready in Recent Rendered Clips.`);
+      }
+    } catch (err) {
+      setStatusError(err instanceof Error ? err.message : "Batch export failed.");
+    } finally {
+      setIsBatchExporting(false);
     }
   };
 
@@ -265,13 +426,15 @@ export default function ClipStudioPage() {
     <div className="min-h-screen bg-[#07090f] text-slate-100">
       <Navbar
         billing={billing}
+        user={user}
+        onOpenAccount={() => setAccountOpen(true)}
         onOpenUpgrade={() => {
           setUpgradeReason(undefined);
           setUpgradeOpen(true);
         }}
       />
 
-      <main className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6">
+      <main className="mx-auto max-w-[1480px] px-4 py-5 sm:px-6">
         {statusError && (
           <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
             <div className="flex items-center gap-2">
@@ -282,6 +445,19 @@ export default function ClipStudioPage() {
               type="button"
               onClick={() => setStatusError(null)}
               className="text-rose-300 hover:underline cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {statusInfo && (
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-4 py-2.5 text-xs text-cyan-200">
+            <span>{statusInfo}</span>
+            <button
+              type="button"
+              onClick={() => setStatusInfo(null)}
+              className="text-cyan-300 hover:underline cursor-pointer"
             >
               Dismiss
             </button>
@@ -309,10 +485,12 @@ export default function ClipStudioPage() {
 
         {/* 3-Column Interactive Studio */}
         <div className="grid gap-5 lg:grid-cols-12">
-          {/* Left: Video Source + AI Hook Finder + Content Rewards Campaign */}
+          {/* Left: Video Source + Batch AI Hook Finder + Content Rewards Campaign */}
           <section className="lg:col-span-4">
             <SourceAndCampaignPanel
               source={source}
+              brollSource={brollSource}
+              cropMode={cropMode}
               onYoutubeSubmit={handleYoutubeSubmit}
               onDesktopUpload={handleDesktopUpload}
               onLoadDemo={handleLoadDemo}
@@ -322,7 +500,11 @@ export default function ClipStudioPage() {
               transcriptionEngine={transcriptionEngine}
               openaiConfigured={openaiConfigured}
               hooks={hooks}
+              selectedHookIds={selectedHookIds}
+              onToggleHookSelect={handleToggleHookSelect}
               onApplyHook={handleApplyHook}
+              onBatchExportHooks={handleBatchExportHooks}
+              isBatchExporting={isBatchExporting}
               selectedCampaign={selectedCampaign}
               onSelectCampaign={setSelectedCampaign}
               clipDuration={clipDuration}
@@ -334,10 +516,11 @@ export default function ClipStudioPage() {
             />
           </section>
 
-          {/* Center: 9:16 Live Preview + Trim & Export Bar */}
+          {/* Center: 9:16 Live Preview + Waveform + Trim & Export */}
           <section className="lg:col-span-4 flex flex-col items-center gap-4">
             <VerticalPreviewPlayer
               source={source}
+              brollSource={brollSource}
               cues={cues}
               styleConfig={styleConfig}
               onChangeStyle={setStyleConfig}
@@ -350,10 +533,30 @@ export default function ClipStudioPage() {
               watermarkText={watermarkText}
               cropMode={cropMode}
               onChangeCropMode={setCropMode}
+              focusXPercent={focusXPercent}
+              onChangeFocusX={setFocusXPercent}
+              onAutoFaceTrack={handleAutoFaceTrack}
+              isFaceTracking={isFaceTracking}
+              removeSilences={removeSilences}
+              silences={waveform?.silences || []}
+            />
+
+            <WaveformTimeline
+              duration={source?.duration || 22}
+              startTime={startTime}
+              endTime={endTime}
+              currentTime={currentTime}
+              waveform={waveform}
+              removeSilences={removeSilences}
+              onToggleRemoveSilences={() => setRemoveSilences((v) => !v)}
+              onAnalyzeAudio={() => source && analyzeAudioForSource(source.id)}
+              isAnalyzingAudio={isAnalyzingAudio}
+              onSeek={handleSeek}
+              disabled={!source}
             />
 
             {/* Clip Trimmer & Export Box */}
-            <div className="w-full max-w-[330px] rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-3">
+            <div className="w-full max-w-[360px] rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-white">
                   <Scissors className="h-3.5 w-3.5 text-amber-400" />
@@ -411,7 +614,7 @@ export default function ClipStudioPage() {
 
               <button
                 type="button"
-                disabled={!source || isExporting}
+                disabled={!source || isExporting || isBatchExporting}
                 onClick={handleExportClip}
                 className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:brightness-110 disabled:opacity-40 cursor-pointer"
               >
@@ -450,8 +653,8 @@ export default function ClipStudioPage() {
                     Recent Rendered Clips ({exportsList.length})
                   </h3>
                 </div>
-                <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
-                  {exportsList.slice(0, 5).map((item) => (
+                <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                  {exportsList.slice(0, 8).map((item) => (
                     <div
                       key={item.id}
                       className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs"
@@ -463,6 +666,7 @@ export default function ClipStudioPage() {
                         <p className="text-[10px] text-slate-400">
                           {item.duration.toFixed(1)}s •{" "}
                           {(item.sizeBytes / (1024 * 1024)).toFixed(2)} MB
+                          {item.cropMode ? ` • ${item.cropMode}` : ""}
                         </p>
                       </div>
                       <a
@@ -488,6 +692,17 @@ export default function ClipStudioPage() {
         stripeConfigured={stripeConfigured}
         onPurchased={(updated) => setBilling(updated)}
         reasonMessage={upgradeReason}
+      />
+
+      <AccountModal
+        open={accountOpen}
+        onClose={() => setAccountOpen(false)}
+        user={user}
+        onAuthChange={({ user: nextUser, billing: nextBilling }) => {
+          setUser(nextUser);
+          setBilling(nextBilling);
+          loadBootstrap();
+        }}
       />
     </div>
   );

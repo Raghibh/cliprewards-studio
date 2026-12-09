@@ -34,23 +34,36 @@ export async function POST(request: Request) {
   if (event.type === "checkout.session.completed") {
     const session = event.data.object as Stripe.Checkout.Session;
     const productId = session.metadata?.productId;
+    const userId = session.metadata?.userId || session.client_reference_id || "demo_creator";
     if (productId) {
       const product = getProductById(productId);
       if (product) {
-        const current = getBillingState();
-        saveBillingState(applyProductPurchase(current, product));
+        const current = getBillingState(userId);
+        saveBillingState(
+          {
+            ...applyProductPurchase(current, product),
+            stripeCustomerId:
+              typeof session.customer === "string" ? session.customer : current.stripeCustomerId,
+          },
+          userId
+        );
       }
     }
   } else if (event.type === "customer.subscription.deleted") {
-    const current = getBillingState();
-    saveBillingState({
-      ...current,
-      plan: "free",
-      subscriptionStatus: "canceled",
-      billingCycle: "none",
-      monthlyAllowanceRemaining: 0,
-      renewalDate: null,
-    });
+    const sub = event.data.object as Stripe.Subscription;
+    const userId = sub.metadata?.userId || "demo_creator";
+    const current = getBillingState(userId);
+    saveBillingState(
+      {
+        ...current,
+        plan: "free",
+        subscriptionStatus: "canceled",
+        billingCycle: "none",
+        monthlyAllowanceRemaining: 0,
+        renewalDate: null,
+      },
+      userId
+    );
   }
 
   return NextResponse.json({ received: true });

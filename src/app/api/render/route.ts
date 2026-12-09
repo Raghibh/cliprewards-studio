@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import { getCurrentUserId } from "@/lib/auth";
 import { consumeOneClipCredit, getAvailableClipQuota } from "@/lib/billing";
 import {
   addExportRecord,
@@ -33,6 +34,7 @@ const cueSchema = z.object({
 
 const renderSchema = z.object({
   sourceId: z.string().min(1),
+  brollSourceId: z.string().optional(),
   title: z.string().min(1).max(120).default("Vertical Clip"),
   startTime: z.number().min(0),
   endTime: z.number().min(0.5),
@@ -53,7 +55,19 @@ const renderSchema = z.object({
   }),
   hookText: z.string().max(90).optional().default(""),
   watermarkText: z.string().max(60).optional().default(""),
-  cropMode: z.enum(["blur", "crop"]).default("blur"),
+  cropMode: z.enum(["blur", "crop", "split"]).default("blur"),
+  focusXPercent: z.number().min(10).max(90).default(50),
+  removeSilences: z.boolean().default(false),
+  silences: z
+    .array(
+      z.object({
+        start: z.number(),
+        end: z.number(),
+        duration: z.number().optional(),
+      })
+    )
+    .optional()
+    .default([]),
   campaignId: z.string().optional(),
 });
 
@@ -68,12 +82,14 @@ export async function POST(request: Request) {
       );
     }
 
-    const billing = getBillingState();
+    const userId = await getCurrentUserId();
+    const billing = getBillingState(userId);
     const quota = getAvailableClipQuota(billing);
     if (!quota.canExport) {
       return NextResponse.json(
         {
-          error: "You have used all free starter clips & credits. Buy a credit pack or subscribe to continue exporting.",
+          error:
+            "You have used all 10 free starter clips & credits. Buy a credit pack or subscribe to continue exporting.",
           code: "OUT_OF_CREDITS",
           billing,
         },
@@ -85,6 +101,10 @@ export async function POST(request: Request) {
     if (!source || !fs.existsSync(source.filePath)) {
       return NextResponse.json({ error: "Source video file not found." }, { status: 404 });
     }
+
+    const brollSource = parsed.data.brollSourceId
+      ? getVideoSource(parsed.data.brollSourceId)
+      : undefined;
 
     if (parsed.data.endTime <= parsed.data.startTime + 0.4) {
       return NextResponse.json(
@@ -99,7 +119,6 @@ export async function POST(request: Request) {
     const outputPath = path.join(RENDERS_DIR, outputFile);
     const payloadPath = path.join(WORKSPACE_DIR, `${exportId}_payload.json`);
 
-    // Add default watermark on Free plan unless user specified a campaign watermark
     const effectiveWatermark =
       parsed.data.watermarkText.trim() ||
       (billing.plan === "free" && billing.creditsBalance === 0
@@ -119,6 +138,10 @@ export async function POST(request: Request) {
           hookText: parsed.data.hookText,
           watermarkText: effectiveWatermark,
           cropMode: parsed.data.cropMode,
+          focusXPercent: parsed.data.focusXPercent,
+          brollPath: brollSource?.filePath || "",
+          removeSilences: parsed.data.removeSilences,
+          silences: parsed.data.silences,
         },
         null,
         2
@@ -134,11 +157,13 @@ export async function POST(request: Request) {
       }>(["render", "--payload", payloadPath], 300_000);
 
       const updatedBilling = saveBillingState(
-        consumeOneClipCredit(billing, parsed.data.title)
+        consumeOneClipCredit(billing, parsed.data.title),
+        userId
       );
 
       const record: ExportedClipRecord = {
         id: exportId,
+        userId,
         sourceId: source.id,
         title: parsed.data.title,
         startTime: parsed.data.startTime,
@@ -146,6 +171,7 @@ export async function POST(request: Request) {
         duration: rendered.duration,
         downloadUrl: `/api/media/${encodeURIComponent(outputFile)}?bucket=renders&download=1`,
         campaignId: parsed.data.campaignId,
+        cropMode: parsed.data.cropMode,
         createdAt: new Date().toISOString(),
         sizeBytes: rendered.sizeBytes,
       };

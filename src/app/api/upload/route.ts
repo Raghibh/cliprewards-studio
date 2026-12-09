@@ -11,6 +11,8 @@ export async function POST(request: Request) {
   try {
     const formData = await request.formData();
     const file = formData.get("file");
+    const kindParam = formData.get("kind");
+    const kind = kindParam === "broll" ? "broll" : "desktop";
 
     if (!(file instanceof File)) {
       return NextResponse.json({ error: "No video file provided." }, { status: 400 });
@@ -26,7 +28,7 @@ export async function POST(request: Request) {
     }
 
     fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-    const id = `desk_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const id = `${kind}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const filename = `${id}${ext.toLowerCase()}`;
     const destPath = path.join(UPLOADS_DIR, filename);
 
@@ -41,9 +43,9 @@ export async function POST(request: Request) {
 
     const source: VideoSource = {
       id,
-      kind: "desktop",
+      kind,
       title: file.name.replace(/\.[^/.]+$/, ""),
-      channel: "Desktop Upload",
+      channel: kind === "broll" ? "Split-Screen B-Roll" : "Desktop Upload",
       filePath: destPath,
       streamUrl: `/api/media/${encodeURIComponent(filename)}?bucket=uploads`,
       duration: probed.duration || 0,

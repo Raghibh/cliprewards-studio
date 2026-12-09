@@ -6,9 +6,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from ass_generator import (
     chunk_words_into_lines,
+    compute_keep_segments,
     format_ass_time,
     generate_ass_content,
     hex_to_ass_color,
+    remap_cues_to_keep_segments,
 )
 from media_worker import detect_viral_hooks
 
@@ -35,6 +37,25 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(len(cues), 2)
         self.assertEqual(cues[0]["text"], "This secret changes")
         self.assertEqual(cues[1]["text"], "everything about CPM.")
+
+    def test_compute_keep_segments_and_remap_cues(self):
+        silences = [{"start": 2.0, "end": 4.0, "duration": 2.0}]
+        keep = compute_keep_segments(0.0, 8.0, silences)
+        self.assertEqual(keep, [(0.0, 2.0), (4.0, 8.0)])
+
+        cues = [
+            {
+                "id": "c1",
+                "start": 4.5,
+                "end": 6.0,
+                "text": "After silence",
+                "words": [{"word": "After", "start": 4.5, "end": 5.2}],
+            }
+        ]
+        remapped = remap_cues_to_keep_segments(cues, keep)
+        self.assertEqual(remapped[0]["start"], 2.5)
+        self.assertEqual(remapped[0]["end"], 4.0)
+        self.assertEqual(remapped[0]["words"][0]["start"], 2.5)
 
     def test_generate_ass_content_contains_hook_watermark_and_highlight(self):
         cues = [

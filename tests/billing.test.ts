@@ -25,17 +25,18 @@ function makeFreshBilling(): UserBillingState {
   };
 }
 
-test("free starter clips decrement and block at zero", () => {
+test("10 free starter clips decrement and block at zero", () => {
   let state = makeFreshBilling();
-  assert.equal(getAvailableClipQuota(state).totalRemaining, 3);
+  assert.equal(FREE_STARTER_CLIPS, 10);
+  assert.equal(getAvailableClipQuota(state).totalRemaining, 10);
 
-  state = consumeOneClipCredit(state, "Clip 1");
-  state = consumeOneClipCredit(state, "Clip 2");
-  state = consumeOneClipCredit(state, "Clip 3");
+  for (let i = 1; i <= 10; i++) {
+    state = consumeOneClipCredit(state, `Clip ${i}`);
+  }
 
   assert.equal(state.freeClipsRemaining, 0);
   assert.equal(getAvailableClipQuota(state).canExport, false);
-  assert.throws(() => consumeOneClipCredit(state, "Clip 4"), /NO_CREDITS_REMAINING/);
+  assert.throws(() => consumeOneClipCredit(state, "Clip 11"), /NO_CREDITS_REMAINING/);
 });
 
 test("credit pack top-up adds non-expiring credits and allows export", () => {
