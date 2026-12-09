@@ -1,0 +1,104 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Clapperboard, Coins, Crown, Sparkles } from "lucide-react";
+import type { UserBillingState } from "@/lib/types";
+import { getAvailableClipQuota } from "@/lib/billing";
+
+interface NavbarProps {
+  billing: UserBillingState | null;
+  onOpenUpgrade?: () => void;
+}
+
+export function Navbar({ billing, onOpenUpgrade }: NavbarProps) {
+  const pathname = usePathname();
+  const quota = billing ? getAvailableClipQuota(billing) : null;
+
+  return (
+    <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-[#07090f]/90 backdrop-blur-md">
+      <div className="mx-auto flex max-w-[1440px] items-center justify-between px-4 py-3 sm:px-6">
+        <div className="flex items-center gap-6">
+          <Link href="/" className="flex items-center gap-2.5 group">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 text-slate-950 shadow-lg shadow-amber-500/20 transition group-hover:scale-105">
+              <Clapperboard className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-base font-bold tracking-tight text-white">
+                  ClipRewards
+                </span>
+                <span className="rounded-md bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-300 border border-amber-400/30">
+                  Studio
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-400 hidden sm:block">
+                YouTube & Desktop Clipper for Content Rewards
+              </p>
+            </div>
+          </Link>
+
+          <nav className="hidden md:flex items-center gap-1 rounded-lg bg-slate-900/80 p-1 border border-slate-800">
+            <Link
+              href="/"
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                pathname === "/"
+                  ? "bg-slate-800 text-white shadow-sm"
+                  : "text-slate-400 hover:text-white"
+              }`}
+            >
+              Clip Studio
+            </Link>
+            <Link
+              href="/pricing"
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                pathname === "/pricing"
+                  ? "bg-slate-800 text-white shadow-sm"
+                  : "text-slate-400 hover:text-white"
+              }`}
+            >
+              Credits & Plans
+            </Link>
+          </nav>
+        </div>
+
+        <div className="flex items-center gap-3">
+          {quota && billing && (
+            <div className="flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900/90 px-3 py-1.5 text-xs">
+              {quota.isUnlimited ? (
+                <Crown className="h-3.5 w-3.5 text-amber-400" />
+              ) : (
+                <Coins className="h-3.5 w-3.5 text-amber-400" />
+              )}
+              <span className="font-semibold text-white">
+                {quota.isUnlimited ? "Unlimited" : `${quota.totalRemaining} Clips Left`}
+              </span>
+              <span className="hidden sm:inline text-slate-400">
+                • {quota.sourceLabel}
+              </span>
+            </div>
+          )}
+
+          {onOpenUpgrade ? (
+            <button
+              type="button"
+              onClick={onOpenUpgrade}
+              className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-3.5 py-1.5 text-xs font-bold text-slate-950 shadow-md shadow-amber-500/20 transition hover:brightness-110 cursor-pointer"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>Upgrade / Credits</span>
+            </button>
+          ) : (
+            <Link
+              href="/pricing"
+              className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-3.5 py-1.5 text-xs font-bold text-slate-950 shadow-md shadow-amber-500/20 transition hover:brightness-110"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>Pricing</span>
+            </Link>
+          )}
+        </div>
+      </div>
+    </header>
+  );
+}

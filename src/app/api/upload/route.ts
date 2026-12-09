@@ -1,0 +1,61 @@
+import { NextResponse } from "next/server";
+import fs from "node:fs";
+import path from "node:path";
+import { addVideoSource, UPLOADS_DIR } from "@/lib/store";
+import type { VideoSource } from "@/lib/types";
+import { runWorker } from "@/lib/worker";
+
+export const runtime = "nodejs";
+
+export async function POST(request: Request) {
+  try {
+    const formData = await request.formData();
+    const file = formData.get("file");
+
+    if (!(file instanceof File)) {
+      return NextResponse.json({ error: "No video file provided." }, { status: 400 });
+    }
+
+    const ext = path.extname(file.name) || ".mp4";
+    const allowed = new Set([".mp4", ".mov", ".webm", ".mkv", ".m4v"]);
+    if (!allowed.has(ext.toLowerCase())) {
+      return NextResponse.json(
+        { error: "Unsupported video format. Please upload MP4, MOV, WEBM, or MKV." },
+        { status: 400 }
+      );
+    }
+
+    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+    const id = `desk_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const filename = `${id}${ext.toLowerCase()}`;
+    const destPath = path.join(UPLOADS_DIR, filename);
+
+    const buffer = Buffer.from(await file.arrayBuffer());
+    fs.writeFileSync(destPath, buffer);
+
+    const probed = await runWorker<{ duration: number; width: number; height: number }>([
+      "probe",
+      "--input",
+      destPath,
+    ]);
+
+    const source: VideoSource = {
+      id,
+      kind: "desktop",
+      title: file.name.replace(/\.[^/.]+$/, ""),
+      channel: "Desktop Upload",
+      filePath: destPath,
+      streamUrl: `/api/media/${encodeURIComponent(filename)}?bucket=uploads`,
+      duration: probed.duration || 0,
+      width: probed.width || 1920,
+      height: probed.height || 1080,
+      createdAt: new Date().toISOString(),
+    };
+
+    addVideoSource(source);
+    return NextResponse.json({ source });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Upload failed.";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
