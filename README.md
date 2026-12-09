@@ -54,42 +54,5 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ---
 
-## 💳 How Payments & Payout Collection Work
-
-1. **Create a Stripe Account**: Sign up at [dashboard.stripe.com](https://dashboard.stripe.com) and complete identity & bank verification (**Settings → Business settings → Bank accounts and scheduling**).
-2. **Add Your Stripe Keys to `.env.local`** (or Vercel/host environment variables):
-   ```env
-   STRIPE_SECRET_KEY=sk_live_...
-   STRIPE_WEBHOOK_SECRET=whsec_...
-   NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_live_...
-   NEXT_PUBLIC_APP_URL=https://yourdomain.com
-   ```
-3. **Register Your Webhook Endpoint**: In Stripe Dashboard → **Developers → Webhooks**, point to:
-   `https://yourdomain.com/api/billing/webhook`  
-   Subscribe to `checkout.session.completed` and `customer.subscription.deleted`.
-4. **How You Collect Money**:
-   - When a user buys a credit pack or Monthly/Yearly subscription, `/api/billing/checkout` redirects them to Stripe's hosted Checkout page (cards, Apple Pay, Google Pay, Link).
-   - Stripe sends a signed webhook to `/api/billing/webhook`, which grants their credits or activates their subscription automatically.
-   - Funds settle directly into your **Stripe Balance** and pay out automatically to your linked **bank account** on your Stripe payout schedule (typically 2–7 business days).
-
----
-
-## 🐙 Upload to GitHub
-
-```bash
-git remote add origin https://github.com/<your-username>/cliprewards-studio.git
-git push -u origin main
-```
-
----
-
-## 🧪 Running Tests
-
-```bash
-npm test
-python -m unittest worker/test_worker.py
-```
-
-## 📄 License
 
 MIT — see [LICENSE](LICENSE).
