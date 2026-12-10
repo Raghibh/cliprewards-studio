@@ -1,69 +1,74 @@
 # ClipRewards Studio
 
-An AI-powered **YouTube & Desktop Video Clipper** tailored for **[Content Rewards](https://contentrewards.com/)** creators. Turn long-form podcasts, streams, and videos into viral **9:16 vertical shorts** with **line-by-line animated captions**, an **interactive live preview**, **auto face-tracking**, **split-screen mode**, **waveform silence removal**, and **multi-clip batch export**.
+> Open-source **YouTube & Desktop Video Clipper + AI Video Assembler** built for **[Content Rewards](https://contentrewards.com/)** creators and short-form video teams — by **[AutomateUnit](https://automateunit.com)**.
+
+Turn long-form podcasts, streams, and AI-generated clips into viral **9:16 vertical shorts** or **16:9 YouTube videos** with **line-by-line animated captions**, **free `edge-tts` voiceovers**, **auto-ducking music**, **face-tracking**, **split-screen mode**, and **waveform silence removal**.
 
 ---
 
 ## Features
 
-- **Dual Video Ingestion + Split-Screen B-Roll**
-  - **YouTube URL Import**: Paste any YouTube link (`yt-dlp` downloads up to 1080p MP4).
-  - **Desktop Video Upload**: Drag-and-drop local `.mp4`, `.mov`, `.webm`, or `.mkv` files.
-  - **Split-Screen Mode**: Stack a secondary gameplay/B-roll clip (`1080×960` top + `1080×960` bottom), or use the built-in procedural ambient loop.
-  - **1-Click 22s Sample Demo**: Instant demo clip with pre-loaded captions, waveform, and viral hooks.
-- **Interactive 9:16 Live Preview Player**
+### 1. ClipRewards Clipper (YouTube & Desktop)
+- **Dual Video Ingestion + Split-Screen B-Roll**:
+  - Paste any YouTube link (`yt-dlp` downloads up to 1080p MP4) or drag-and-drop local `.mp4`, `.mov`, `.webm`, `.mkv` files.
+  - Stack a secondary gameplay/B-roll clip (`1080×960` top + `1080×960` bottom), or use the built-in procedural ambient loop.
+  - **1-Click 22s Sample Demo** with pre-loaded captions, waveform, and viral hooks.
+- **Interactive 9:16 Live Preview Player**:
   - **3 Framing Modes**: `Blur Fit`, `Face Crop`, and `Split-Screen`.
   - **Auto Face-Tracking**: Samples clip frames with OpenCV Haar cascade (graceful center fallback) + manual **Focus X** slider (`15%–85%`).
-  - **Drag-and-Drop Caption Positioning**: Drag captions directly inside the vertical frame with live `(X%, Y%)` coordinates.
-  - **TikTok / Reels Safe-Zone Overlay**: Toggle UI dead-zone guides so captions never collide with Like/Comment/Share icons.
-- **Audio Waveform & Dead-Silence Remover**
-  - **Clickable Waveform Timeline**: Visualizes 120 RMS amplitude bars and highlights detected dead-air silences (`> 0.6s`).
-  - **1-Click Silence Cutting**: Preview automatically skips silent pauses and FFmpeg removes them on export while remapping `.ass` caption timestamps.
-- **Line-by-Line & Word-by-Word Animated Captions**
+  - **Drag-and-Drop Caption Positioning** inside the vertical frame + **TikTok / Reels Safe-Zone Overlay**.
+- **Audio Waveform & Dead-Silence Remover**:
+  - Visualizes 120 RMS amplitude bars and detected dead-air silences (`> 0.6s`).
+  - Preview automatically skips silent pauses and FFmpeg trims them on export while keeping `.ass` captions synced.
+- **Line-by-Line & Word-by-Word Animated Captions**:
   - **Dual-Mode Whisper Transcription**: Free offline **Local Whisper** (`openai-whisper`) or **OpenAI Whisper API** (`whisper-1`).
   - **6 Viral Caption Presets**: *Hormozi Pop*, *Creator Cyan*, *Podcast Clean*, *Neon Cyber*, *CPM Emerald*, *Editorial Clean*.
-  - **Interactive Line & Word Editor**: Click any line to jump the playhead, edit text inline, split long lines, or toggle individual keyword emphasis.
-- **Multi-Clip Batch Export & Content Rewards Campaign Mode**
-  - **Batch Export**: Check multiple AI Viral Hook Finder suggestions and render all 9:16 clips in one queue.
-  - **CPM Earnings Estimator & Compliance Checklist**: Pre-configured Content Rewards campaign presets with duration, caption, and watermark checks.
-- **AI Video Assembler Tab (Multi-Clip + Free Voiceover)**
-  - **Multi-Clip Sequence Builder**: Upload multiple `.mp4` clips, phone screen recordings, or images (with automatic Ken Burns pan/zoom), drag to reorder, and crossfade seamlessly.
-  - **Free Neural Voiceover (`edge-tts`)**: Choose US/UK voices (Andrew, Ava, Ryan, etc.) and speed (`0.90x–1.25x`), preview audio, and generate `$0` voiceovers.
-  - **Auto-Fit to Voiceover Length**: Automatically trims or loops your stitched sequence so the video ends cleanly when the narration finishes.
-  - **Background Music + Auto-Ducking**: Attach an `.mp3` track and automatically dip music volume under the voiceover using FFmpeg `sidechaincompress`.
-  - **100% Script-Synced Captions**: Preserves exact tech & brand names (`TipzzNTrickz`, `AutomateUnit`, `n8n`) via `edge-tts` word boundaries styled with `.ass` presets.
-  - **9:16 & 16:9 Export**: Switch between `9:16` Vertical (`1080×1920`) for Shorts/Reels and `16:9` Horizontal (`1920×1080`) for long-form YouTube.
-- **Freemium Credits & Subscriptions**
-  - **10 Free Starter Clips** per account.
-  - **Pay-As-You-Go Credit Packs** (15 / 50 / 150 credits) & **Monthly / Yearly Subscriptions** via Stripe Checkout & Webhooks (with Sandbox Demo Checkout when Stripe keys are unset).
-  - Production-ready PostgreSQL / Supabase schema in [prisma/schema.prisma](prisma/schema.prisma).
+- **Multi-Clip Batch Export & Content Rewards Campaign Mode**:
+  - Check multiple AI Viral Hook Finder suggestions and export all 9:16 clips in one queue.
+  - Pre-configured Content Rewards campaign templates with **CPM Earnings Estimator** and readiness checklist.
+
+### 2. AI Video Assembler (Multi-Clip Sequence + Free Voiceover)
+- **Multi-Clip Sequence Builder**: Upload multiple `.mp4` clips, phone screen recordings, or images (with smooth Ken Burns pan/zoom), drag to reorder, and crossfade seamlessly.
+- **Built-In Free AI Voiceover (`edge-tts` — `$0`)**: Choose US/UK neural voices (Andrew, Ava, Ryan, Brian, Emma, Sonia) and speed (`0.90x–1.25x`), preview audio, and generate word-accurate narration.
+- **Auto-Fit Clips to Voiceover Length**: Automatically trims or loops your stitched sequence so the video ends cleanly when the voiceover finishes.
+- **Background Music + Auto-Ducking**: Attach an `.mp3/.wav/.m4a` track and automatically dip music volume under the voiceover using FFmpeg `sidechaincompress`.
+- **100% Script-Synced Captions**: Uses `edge-tts` word boundaries aligned to your exact script text so brand & tech names (`TipzzNTrickz`, `AutomateUnit`, `n8n`) are never misspelled.
+- **9:16 & 16:9 Export**: Switch between `9:16` Vertical (`1080×1920`) for Shorts/Reels and `16:9` Horizontal (`1920×1080`) for YouTube long-form.
+
+### 3. Built-In SaaS Credits & Stripe Boilerplate
+- **10 Free Starter Clips** per creator account with signed session switcher (`/api/auth`).
+- **Pay-As-You-Go Credit Packs** & **Monthly / Yearly Subscriptions** via Stripe Checkout & Webhooks (plus Sandbox Demo Checkout when Stripe keys are unset).
+- Production PostgreSQL / Supabase schema in [prisma/schema.prisma](prisma/schema.prisma).
 
 ---
 
 ## Quick Start
 
-### Prerequisites
-- **Node.js** `>= 20`
-- **Python** `>= 3.10`
-- **FFmpeg** (`ffmpeg` and `ffprobe` in `PATH`)
+### Option A: Local Development
 
-### Installation
+**Prerequisites:** Node.js `>= 20`, Python `>= 3.10`, and FFmpeg (`ffmpeg` + `ffprobe` in `PATH`).
 
 ```bash
-# 1. Install Node.js dependencies
-npm install
+git clone https://github.com/Raghibh/cliprewards-studio.git
+cd cliprewards-studio
 
-# 2. Install Python worker dependencies
+# Install Node.js & Python dependencies
+npm install
 pip install -r worker/requirements.txt
 
-# 3. Copy environment variables
+# Copy environment variables & start
 cp .env.example .env.local
-
-# 4. Start the studio
 npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
+
+### Option B: One-Command Docker Compose
+
+```bash
+cp .env.example .env.local
+docker compose up --build
+```
 
 ---
 
@@ -93,6 +98,17 @@ npm test
 python -m unittest worker/test_worker.py
 ```
 
-## License
+---
 
-MIT — see [LICENSE](LICENSE).
+## Built by AutomateUnit
+
+This project is open-sourced under the MIT License by **[AutomateUnit](https://automateunit.com)**.
+
+Need help deploying a private branded version for your agency, building custom **n8n & AI automation workflows**, or launching a **high-speed Shopify / Next.js web application**?  
+Visit **[automateunit.com](https://automateunit.com)** to get in touch.
+
+---
+
+## Contributing & License
+
+Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) and [LICENSE](LICENSE).

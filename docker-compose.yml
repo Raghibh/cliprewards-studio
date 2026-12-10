@@ -1,0 +1,14 @@
+services:
+  cliprewards-studio:
+    build: .
+    container_name: cliprewards-studio
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env.local
+    volumes:
+      - workspace_data:/app/.workspace
+    restart: unless-stopped
+
+volumes:
+  workspace_data:

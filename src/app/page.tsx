@@ -758,6 +758,19 @@ export default function ClipStudioPage() {
           loadBootstrap();
         }}
       />
+
+      <footer className="mt-10 border-t border-slate-800/80 py-5 text-center text-xs text-slate-500">
+        Open-source AI Video Clipper &amp; Assembler — Built by{" "}
+        <a
+          href="https://automateunit.com"
+          target="_blank"
+          rel="noreferrer"
+          className="font-semibold text-amber-300 hover:underline"
+        >
+          AutomateUnit
+        </a>{" "}
+        • Custom AI Pipelines, n8n Automation &amp; High-Speed Web/Shopify Engineering
+      </footer>
     </div>
   );
 }
