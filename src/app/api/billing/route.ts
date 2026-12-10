@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUserId } from "@/lib/auth";
-import { FREE_STARTER_CLIPS, getAvailableClipQuota, PRICING_CATALOG } from "@/lib/billing";
+import { FREE_STARTER_CLIPS, getAvailableClipQuota, isSaasBillingEnabled, PRICING_CATALOG } from "@/lib/billing";
 import { getBillingState, getOrCreateUser, listExports, saveBillingState } from "@/lib/store";
 
 export const runtime = "nodejs";
@@ -16,6 +16,7 @@ export async function GET() {
     quota,
     catalog: PRICING_CATALOG,
     exports: listExports(userId),
+    billingEnabled: isSaasBillingEnabled(),
     stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY),
   });
 }

@@ -25,31 +25,56 @@ function makeFreshBilling(): UserBillingState {
   };
 }
 
-test("10 free starter clips decrement and block at zero", () => {
-  let state = makeFreshBilling();
-  assert.equal(FREE_STARTER_CLIPS, 10);
-  assert.equal(getAvailableClipQuota(state).totalRemaining, 10);
-
-  for (let i = 1; i <= 10; i++) {
-    state = consumeOneClipCredit(state, `Clip ${i}`);
-  }
-
-  assert.equal(state.freeClipsRemaining, 0);
-  assert.equal(getAvailableClipQuota(state).canExport, false);
-  assert.throws(() => consumeOneClipCredit(state, "Clip 11"), /NO_CREDITS_REMAINING/);
-});
-
-test("credit pack top-up adds non-expiring credits and allows export", () => {
+test("open-source mode defaults to unlimited free exports", () => {
+  delete process.env.SAAS_BILLING_ENABLED;
+  delete process.env.NEXT_PUBLIC_SAAS_BILLING_ENABLED;
   let state = makeFreshBilling();
   state.freeClipsRemaining = 0;
 
-  const pack = getProductById("pack_50");
-  assert.ok(pack);
-  state = applyProductPurchase(state, pack);
-  assert.equal(state.creditsBalance, 50);
+  const quota = getAvailableClipQuota(state);
+  assert.equal(quota.canExport, true);
+  assert.equal(quota.isUnlimited, true);
+  assert.equal(quota.sourceLabel, "Open-Source Free");
 
-  state = consumeOneClipCredit(state, "Paid Clip");
-  assert.equal(state.creditsBalance, 49);
+  const after = consumeOneClipCredit(state, "Free Open Source Clip");
+  assert.equal(after.totalClipsExported, 1);
+});
+
+test("SaaS billing mode enforces 10 free starter clips and blocks at zero", () => {
+  process.env.SAAS_BILLING_ENABLED = "true";
+  try {
+    let state = makeFreshBilling();
+    assert.equal(FREE_STARTER_CLIPS, 10);
+    assert.equal(getAvailableClipQuota(state).totalRemaining, 10);
+
+    for (let i = 1; i <= 10; i++) {
+      state = consumeOneClipCredit(state, `Clip ${i}`);
+    }
+
+    assert.equal(state.freeClipsRemaining, 0);
+    assert.equal(getAvailableClipQuota(state).canExport, false);
+    assert.throws(() => consumeOneClipCredit(state, "Clip 11"), /NO_CREDITS_REMAINING/);
+  } finally {
+    delete process.env.SAAS_BILLING_ENABLED;
+  }
+});
+
+test("credit pack top-up adds non-expiring credits and allows export in SaaS mode", () => {
+  process.env.SAAS_BILLING_ENABLED = "true";
+  try {
+    let state = makeFreshBilling();
+    state.freeClipsRemaining = 0;
+
+    const pack = getProductById("pack_50");
+    assert.ok(pack);
+    state = applyProductPurchase(state, pack);
+    assert.equal(state.creditsBalance, 50);
+
+    state = consumeOneClipCredit(state, "Paid Clip");
+    assert.equal(state.creditsBalance, 49);
+  } finally {
+    delete process.env.SAAS_BILLING_ENABLED;
+  }
 });
 
 test("yearly subscription sets plan tier and allowance", () => {

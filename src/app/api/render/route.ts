@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { getCurrentUserId } from "@/lib/auth";
-import { consumeOneClipCredit, getAvailableClipQuota } from "@/lib/billing";
+import { consumeOneClipCredit, getAvailableClipQuota, isSaasBillingEnabled } from "@/lib/billing";
 import {
   addExportRecord,
   getBillingState,
@@ -121,7 +121,7 @@ export async function POST(request: Request) {
 
     const effectiveWatermark =
       parsed.data.watermarkText.trim() ||
-      (billing.plan === "free" && billing.creditsBalance === 0
+      (isSaasBillingEnabled() && billing.plan === "free" && billing.creditsBalance === 0
         ? "Made with ClipRewards Studio"
         : "");
 

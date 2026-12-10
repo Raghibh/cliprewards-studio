@@ -91,7 +91,7 @@ export function AccountModal({
             Sign In or Switch Account
           </h2>
           <p className="mt-1 text-xs text-slate-400">
-            Every new account starts with <strong className="text-amber-300">10 Free Starter Clips</strong>, isolated credits, and its own export history.
+            Save separate workspaces and export history by email — 100% free &amp; unlimited in open-source mode.
           </p>
         </div>
 
@@ -158,7 +158,7 @@ export function AccountModal({
             ) : (
               <Sparkles className="h-4 w-4" />
             )}
-            <span>Continue with Email (10 Free Clips)</span>
+            <span>Continue with Email</span>
           </button>
         </form>
       </div>

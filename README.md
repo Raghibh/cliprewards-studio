@@ -35,9 +35,9 @@ Turn long-form podcasts, streams, and AI-generated clips into viral **9:16 verti
 - **100% Script-Synced Captions**: Uses `edge-tts` word boundaries aligned to your exact script text so brand & tech names (`TipzzNTrickz`, `AutomateUnit`, `n8n`) are never misspelled.
 - **9:16 & 16:9 Export**: Switch between `9:16` Vertical (`1080×1920`) for Shorts/Reels and `16:9` Horizontal (`1920×1080`) for YouTube long-form.
 
-### 3. Built-In SaaS Credits & Stripe Boilerplate
-- **10 Free Starter Clips** per creator account with signed session switcher (`/api/auth`).
-- **Pay-As-You-Go Credit Packs** & **Monthly / Yearly Subscriptions** via Stripe Checkout & Webhooks (plus Sandbox Demo Checkout when Stripe keys are unset).
+### 3. Optional SaaS Billing & Credits Boilerplate
+- **100% Free & Unlimited by Default**: Open-source mode (`SAAS_BILLING_ENABLED=false`) gives every user unlimited exports with zero watermarks or credit walls.
+- **Optional SaaS Monetization Mode**: Flip `SAAS_BILLING_ENABLED=true` in `.env.local` to enable **10 Free Starter Clips**, **Credit Packs**, and **Monthly / Yearly Subscriptions** via Stripe Checkout & Webhooks.
 - Production PostgreSQL / Supabase schema in [prisma/schema.prisma](prisma/schema.prisma).
 
 ---

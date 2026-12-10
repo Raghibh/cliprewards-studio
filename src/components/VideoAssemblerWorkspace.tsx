@@ -49,6 +49,7 @@ const SAMPLE_TECH_SCRIPT =
 
 interface VideoAssemblerWorkspaceProps {
   billing: UserBillingState | null;
+  billingEnabled?: boolean;
   onBillingUpdated: (billing: UserBillingState) => void;
   onExportedRecord: (record: ExportedClipRecord) => void;
   onRequireUpgrade: (reason: string) => void;
@@ -56,6 +57,7 @@ interface VideoAssemblerWorkspaceProps {
 
 export function VideoAssemblerWorkspace({
   billing,
+  billingEnabled = false,
   onBillingUpdated,
   onExportedRecord,
   onRequireUpgrade,
@@ -266,6 +268,7 @@ export function VideoAssemblerWorkspace({
       return;
     }
     if (
+      billingEnabled &&
       billing &&
       billing.plan !== "studio_monthly" &&
       billing.plan !== "studio_yearly" &&
@@ -922,7 +925,9 @@ export function VideoAssemblerWorkspace({
               <span>
                 {isAssembling
                   ? `Assembling ${aspect} MP4...`
-                  : `Assemble & Export ${aspect} MP4 (1 Credit)`}
+                  : billingEnabled
+                  ? `Assemble & Export ${aspect} MP4 (1 Credit)`
+                  : `Assemble & Export ${aspect} MP4 (Free)`}
               </span>
             </button>
           </div>

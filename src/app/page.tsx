@@ -37,6 +37,7 @@ export default function ClipStudioPage() {
   const [studioTab, setStudioTab] = useState<"clipper" | "assembler">("clipper");
   const [user, setUser] = useState<UserProfile | null>(null);
   const [billing, setBilling] = useState<UserBillingState | null>(null);
+  const [billingEnabled, setBillingEnabled] = useState(false);
   const [stripeConfigured, setStripeConfigured] = useState(false);
   const [openaiConfigured, setOpenaiConfigured] = useState(false);
 
@@ -93,6 +94,7 @@ export default function ClipStudioPage() {
         const bData = await billRes.json();
         setUser(bData.user || null);
         setBilling(bData.billing);
+        setBillingEnabled(Boolean(bData.billingEnabled));
         setExportsList(bData.exports || []);
         setStripeConfigured(Boolean(bData.stripeConfigured));
       }
@@ -310,7 +312,7 @@ export default function ClipStudioPage() {
   const handleExportClip = async () => {
     if (!source) return;
     const quota = billing ? getAvailableClipQuota(billing) : null;
-    if (quota && !quota.canExport) {
+    if (billingEnabled && quota && !quota.canExport) {
       setUpgradeReason(
         "You have used all 10 free starter clips! Top up credits or activate a Monthly/Yearly subscription to keep exporting."
       );
@@ -366,7 +368,7 @@ export default function ClipStudioPage() {
     if (chosenHooks.length === 0) return;
 
     const quota = billing ? getAvailableClipQuota(billing) : null;
-    if (quota && !quota.isUnlimited && quota.totalRemaining < chosenHooks.length) {
+    if (billingEnabled && quota && !quota.isUnlimited && quota.totalRemaining < chosenHooks.length) {
       setUpgradeReason(
         `Batch exporting ${chosenHooks.length} clips requires ${chosenHooks.length} credits (you have ${quota.totalRemaining} left).`
       );
@@ -429,6 +431,7 @@ export default function ClipStudioPage() {
       <Navbar
         billing={billing}
         user={user}
+        billingEnabled={billingEnabled}
         onOpenAccount={() => setAccountOpen(true)}
         onOpenUpgrade={() => {
           setUpgradeReason(undefined);
@@ -476,6 +479,7 @@ export default function ClipStudioPage() {
         {studioTab === "assembler" ? (
           <VideoAssemblerWorkspace
             billing={billing}
+            billingEnabled={billingEnabled}
             onBillingUpdated={(updated) => setBilling(updated)}
             onExportedRecord={(rec) =>
               setExportsList((prev) => [rec, ...prev].slice(0, 20))
@@ -678,7 +682,9 @@ export default function ClipStudioPage() {
                 <span>
                   {isExporting
                     ? "Rendering 9:16 MP4..."
-                    : "Export 9:16 Clip (1 Credit)"}
+                    : billingEnabled
+                    ? "Export 9:16 Clip (1 Credit)"
+                    : "Export 9:16 Clip (Free)"}
                 </span>
               </button>
             </div>

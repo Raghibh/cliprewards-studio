@@ -17,6 +17,13 @@ export interface PricingProduct {
 
 export const FREE_STARTER_CLIPS = 10;
 
+export function isSaasBillingEnabled(): boolean {
+  return (
+    process.env.NEXT_PUBLIC_SAAS_BILLING_ENABLED === "true" ||
+    process.env.SAAS_BILLING_ENABLED === "true"
+  );
+}
+
 export const PRICING_CATALOG: PricingProduct[] = [
   {
     id: "pack_15",
@@ -146,6 +153,14 @@ export function getAvailableClipQuota(state: UserBillingState): {
   isUnlimited: boolean;
   sourceLabel: string;
 } {
+  if (!isSaasBillingEnabled()) {
+    return {
+      canExport: true,
+      totalRemaining: 999999,
+      isUnlimited: true,
+      sourceLabel: "Open-Source Free",
+    };
+  }
   if (state.plan === "studio_monthly" || state.plan === "studio_yearly") {
     return {
       canExport: true,
@@ -180,6 +195,24 @@ export function consumeOneClipCredit(
   state: UserBillingState,
   clipTitle: string
 ): UserBillingState {
+  if (!isSaasBillingEnabled()) {
+    return {
+      ...state,
+      totalClipsExported: state.totalClipsExported + 1,
+      transactions: [
+        {
+          id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          type: "clip_export" as const,
+          label: `Exported "${clipTitle}" (Free Open-Source)`,
+          deltaCredits: 0,
+          amountUsd: 0,
+          createdAt: new Date().toISOString(),
+        },
+        ...state.transactions,
+      ].slice(0, 50),
+    };
+  }
+
   const quota = getAvailableClipQuota(state);
   if (!quota.canExport) {
     throw new Error("NO_CREDITS_REMAINING");
