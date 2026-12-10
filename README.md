@@ -26,6 +26,13 @@ An AI-powered **YouTube & Desktop Video Clipper** tailored for **[Content Reward
 - **Multi-Clip Batch Export & Content Rewards Campaign Mode**
   - **Batch Export**: Check multiple AI Viral Hook Finder suggestions and render all 9:16 clips in one queue.
   - **CPM Earnings Estimator & Compliance Checklist**: Pre-configured Content Rewards campaign presets with duration, caption, and watermark checks.
+- **AI Video Assembler Tab (Multi-Clip + Free Voiceover)**
+  - **Multi-Clip Sequence Builder**: Upload multiple `.mp4` clips, phone screen recordings, or images (with automatic Ken Burns pan/zoom), drag to reorder, and crossfade seamlessly.
+  - **Free Neural Voiceover (`edge-tts`)**: Choose US/UK voices (Andrew, Ava, Ryan, etc.) and speed (`0.90x–1.25x`), preview audio, and generate `$0` voiceovers.
+  - **Auto-Fit to Voiceover Length**: Automatically trims or loops your stitched sequence so the video ends cleanly when the narration finishes.
+  - **Background Music + Auto-Ducking**: Attach an `.mp3` track and automatically dip music volume under the voiceover using FFmpeg `sidechaincompress`.
+  - **100% Script-Synced Captions**: Preserves exact tech & brand names (`TipzzNTrickz`, `AutomateUnit`, `n8n`) via `edge-tts` word boundaries styled with `.ass` presets.
+  - **9:16 & 16:9 Export**: Switch between `9:16` Vertical (`1080×1920`) for Shorts/Reels and `16:9` Horizontal (`1920×1080`) for long-form YouTube.
 - **Freemium Credits & Subscriptions**
   - **10 Free Starter Clips** per account.
   - **Pay-As-You-Go Credit Packs** (15 / 50 / 150 credits) & **Monthly / Yearly Subscriptions** via Stripe Checkout & Webhooks (with Sandbox Demo Checkout when Stripe keys are unset).

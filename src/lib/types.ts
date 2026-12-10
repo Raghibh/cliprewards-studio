@@ -51,6 +51,18 @@ export interface AudioAnalysisResult {
 }
 
 export type CropMode = "blur" | "crop" | "split";
+export type ExportAspect = "9:16" | "16:9";
+
+export interface AssemblerAsset {
+  id: string;
+  kind: "video" | "image" | "audio";
+  name: string;
+  filePath: string;
+  streamUrl: string;
+  duration: number;
+  width?: number;
+  height?: number;
+}
 
 export interface VideoSource {
   id: string;

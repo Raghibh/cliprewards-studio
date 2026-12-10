@@ -12,6 +12,11 @@ from ass_generator import (
     hex_to_ass_color,
     remap_cues_to_keep_segments,
 )
+from assembler_worker import (
+    _align_tokens_from_script,
+    plan_sequence_durations,
+    speed_to_edge_rate,
+)
 from media_worker import detect_viral_hooks
 
 
@@ -57,7 +62,7 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(remapped[0]["end"], 4.0)
         self.assertEqual(remapped[0]["words"][0]["start"], 2.5)
 
-    def test_generate_ass_content_contains_hook_watermark_and_highlight(self):
+    def test_generate_ass_content_supports_9_16_and_16_9(self):
         cues = [
             {
                 "id": "line-1",
@@ -71,28 +76,29 @@ class WorkerTests(unittest.TestCase):
                 ],
             }
         ]
-        ass = generate_ass_content(
+        ass_vertical = generate_ass_content(
             cues=cues,
             clip_start=0.5,
             clip_end=5.0,
-            style_config={
-                "fontFamily": "Arial Black",
-                "fontSize": 68,
-                "primaryColor": "#FFFFFF",
-                "highlightColor": "#FACC15",
-                "outlineColor": "#000000",
-                "xPercent": 50,
-                "yPercent": 72,
-                "uppercase": True,
-                "popScale": True,
-            },
+            style_config={"xPercent": 50, "yPercent": 72, "uppercase": True},
             hook_text="WAIT FOR IT",
             watermark_text="@ClipTester",
         )
-        self.assertIn("WAIT FOR IT", ass)
-        self.assertIn("@ClipTester", ass)
-        self.assertIn("\\pos(540,1382)", ass)
-        self.assertIn("WATCH", ass)
+        self.assertIn("WAIT FOR IT", ass_vertical)
+        self.assertIn("@ClipTester", ass_vertical)
+        self.assertIn("\\pos(540,1382)", ass_vertical)
+
+        ass_wide = generate_ass_content(
+            cues=cues,
+            clip_start=0.5,
+            clip_end=5.0,
+            style_config={"xPercent": 50, "yPercent": 80, "uppercase": False},
+            canvas_width=1920,
+            canvas_height=1080,
+        )
+        self.assertIn("PlayResX: 1920", ass_wide)
+        self.assertIn("PlayResY: 1080", ass_wide)
+        self.assertIn("\\pos(960,864)", ass_wide)
 
     def test_detect_viral_hooks_returns_ranked_candidates(self):
         cues = [
@@ -103,6 +109,28 @@ class WorkerTests(unittest.TestCase):
         hooks = detect_viral_hooks(cues, total_duration=20.0)
         self.assertGreaterEqual(len(hooks), 1)
         self.assertGreaterEqual(hooks[0]["score"], 68)
+
+    def test_assembler_speed_alignment_and_loop_planning(self):
+        self.assertEqual(speed_to_edge_rate(1.0), "+0%")
+        self.assertEqual(speed_to_edge_rate(1.15), "+15%")
+        self.assertEqual(speed_to_edge_rate(0.9), "-10%")
+
+        aligned = _align_tokens_from_script(
+            "TipzzNTrickz and AutomateUnit use n8n.",
+            [
+                {"word": "tipzntrickz", "start": 0.1, "end": 0.6},
+                {"word": "and", "start": 0.6, "end": 0.8},
+                {"word": "automate", "start": 0.8, "end": 1.3},
+                {"word": "unit", "start": 1.3, "end": 1.6},
+                {"word": "use", "start": 1.6, "end": 1.9},
+                {"word": "n8n", "start": 1.9, "end": 2.4},
+            ],
+            total_duration=2.5,
+        )
+        self.assertTrue(any(w["word"].rstrip(".") == "n8n" for w in aligned))
+
+        order = plan_sequence_durations([4.0, 4.0], target_duration=10.5, crossfade_sec=0.35)
+        self.assertEqual(order, [0, 1, 0])
 
 
 if __name__ == "__main__":

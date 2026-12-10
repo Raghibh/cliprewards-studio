@@ -7,10 +7,15 @@ const execFileAsync = promisify(execFile);
 
 const PYTHON_BIN = process.env.PYTHON_BIN || "python";
 const WORKER_SCRIPT = path.join(process.cwd(), "worker", "media_worker.py");
+const ASSEMBLER_SCRIPT = path.join(process.cwd(), "worker", "assembler_worker.py");
 
-export async function runWorker<T>(args: string[], timeoutMs = 300_000): Promise<T> {
+async function execWorkerScript<T>(
+  scriptPath: string,
+  args: string[],
+  timeoutMs = 300_000
+): Promise<T> {
   try {
-    const { stdout } = await execFileAsync(PYTHON_BIN, [WORKER_SCRIPT, ...args], {
+    const { stdout } = await execFileAsync(PYTHON_BIN, [scriptPath, ...args], {
       timeout: timeoutMs,
       maxBuffer: 25 * 1024 * 1024,
       env: process.env,
@@ -48,6 +53,17 @@ export async function runWorker<T>(args: string[], timeoutMs = 300_000): Promise
     }
     throw err instanceof Error ? err : new Error(String(err));
   }
+}
+
+export async function runWorker<T>(args: string[], timeoutMs = 300_000): Promise<T> {
+  return execWorkerScript<T>(WORKER_SCRIPT, args, timeoutMs);
+}
+
+export async function runAssemblerWorker<T>(
+  args: string[],
+  timeoutMs = 600_000
+): Promise<T> {
+  return execWorkerScript<T>(ASSEMBLER_SCRIPT, args, timeoutMs);
 }
 
 export async function generateSampleDemoVideo(outputPath: string): Promise<void> {

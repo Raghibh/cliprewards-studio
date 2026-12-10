@@ -16,6 +16,7 @@ import { Navbar } from "@/components/Navbar";
 import { SourceAndCampaignPanel } from "@/components/SourceAndCampaignPanel";
 import { UpgradeModal } from "@/components/UpgradeModal";
 import { VerticalPreviewPlayer } from "@/components/VerticalPreviewPlayer";
+import { VideoAssemblerWorkspace } from "@/components/VideoAssemblerWorkspace";
 import { WaveformTimeline } from "@/components/WaveformTimeline";
 import { getAvailableClipQuota } from "@/lib/billing";
 import { CAPTION_PRESETS } from "@/lib/presets";
@@ -33,6 +34,7 @@ import type {
 } from "@/lib/types";
 
 export default function ClipStudioPage() {
+  const [studioTab, setStudioTab] = useState<"clipper" | "assembler">("clipper");
   const [user, setUser] = useState<UserProfile | null>(null);
   const [billing, setBilling] = useState<UserBillingState | null>(null);
   const [stripeConfigured, setStripeConfigured] = useState(false);
@@ -435,7 +437,57 @@ export default function ClipStudioPage() {
       />
 
       <main className="mx-auto max-w-[1480px] px-4 py-5 sm:px-6">
-        {statusError && (
+        {/* Studio Mode Switcher */}
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex rounded-xl border border-slate-800 bg-slate-900/90 p-1">
+            <button
+              type="button"
+              onClick={() => setStudioTab("clipper")}
+              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition cursor-pointer ${
+                studioTab === "clipper"
+                  ? "bg-amber-400 text-slate-950 shadow-sm"
+                  : "text-slate-400 hover:text-white"
+              }`}
+            >
+              <Scissors className="h-3.5 w-3.5" />
+              <span>ClipRewards Clipper (YouTube / Desktop)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setStudioTab("assembler")}
+              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition cursor-pointer ${
+                studioTab === "assembler"
+                  ? "bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 shadow-sm"
+                  : "text-slate-400 hover:text-white"
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>AI Video Assembler (Sequence + Free Voiceover)</span>
+            </button>
+          </div>
+
+          <span className="text-[11px] text-slate-400">
+            {studioTab === "clipper"
+              ? "Clip YouTube or desktop videos with face-tracking, waveform silence removal & viral hooks"
+              : "Stitch Flow MP4s/images + free edge-tts voiceover + auto-ducking music in 9:16 or 16:9"}
+          </span>
+        </div>
+
+        {studioTab === "assembler" ? (
+          <VideoAssemblerWorkspace
+            billing={billing}
+            onBillingUpdated={(updated) => setBilling(updated)}
+            onExportedRecord={(rec) =>
+              setExportsList((prev) => [rec, ...prev].slice(0, 20))
+            }
+            onRequireUpgrade={(reason) => {
+              setUpgradeReason(reason);
+              setUpgradeOpen(true);
+            }}
+          />
+        ) : (
+          <>
+            {statusError && (
           <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
             <div className="flex items-center gap-2">
               <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
@@ -683,6 +735,8 @@ export default function ClipStudioPage() {
             )}
           </section>
         </div>
+          </>
+        )}
       </main>
 
       <UpgradeModal

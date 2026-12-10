@@ -230,9 +230,12 @@ def generate_ass_content(
     style_config: dict[str, Any],
     hook_text: str = "",
     watermark_text: str = "",
+    canvas_width: int = CANVAS_WIDTH,
+    canvas_height: int = CANVAS_HEIGHT,
 ) -> str:
     """
-    Build a complete ASS subtitle document relative to [clip_start, clip_end].
+    Build a complete ASS subtitle document relative to [clip_start, clip_end]
+    at the target canvas resolution (1080x1920 for 9:16 or 1920x1080 for 16:9).
     """
     font_family = str(style_config.get("fontFamily", "Arial Black"))
     font_size = int(style_config.get("fontSize", 68))
@@ -246,8 +249,10 @@ def generate_ass_content(
     x_pct = float(style_config.get("xPercent", 50))
     y_pct = float(style_config.get("yPercent", 72))
 
-    pos_x = max(120, min(CANVAS_WIDTH - 120, round((x_pct / 100.0) * CANVAS_WIDTH)))
-    pos_y = max(160, min(CANVAS_HEIGHT - 160, round((y_pct / 100.0) * CANVAS_HEIGHT)))
+    margin_x = max(100, round(canvas_width * 0.08))
+    margin_y = max(90, round(canvas_height * 0.08))
+    pos_x = max(margin_x, min(canvas_width - margin_x, round((x_pct / 100.0) * canvas_width)))
+    pos_y = max(margin_y, min(canvas_height - margin_y, round((y_pct / 100.0) * canvas_height)))
 
     primary_ass = hex_to_ass_color(primary_hex, "00")
     highlight_ass = hex_to_ass_color(highlight_hex, "00")
@@ -260,8 +265,8 @@ def generate_ass_content(
     header = f"""[Script Info]
 Title: ClipRewards Studio Captions
 ScriptType: v4.00+
-PlayResX: {CANVAS_WIDTH}
-PlayResY: {CANVAS_HEIGHT}
+PlayResX: {canvas_width}
+PlayResY: {canvas_height}
 WrapStyle: 2
 ScaledBorderAndShadow: yes
 
@@ -277,18 +282,20 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
     events: list[str] = []
     clip_duration = max(0.5, clip_end - clip_start)
+    hook_y = round(canvas_height * 0.125)
+    watermark_y = round(canvas_height * 0.925)
 
     if hook_text.strip():
         clean_hook = escape_ass_text(hook_text.strip().upper())
         hook_end = min(clip_duration, 4.5)
         events.append(
-            f"Dialogue: 2,{format_ass_time(0)},{format_ass_time(hook_end)},Hook,,0,0,0,,{{\\an5\\pos({CANVAS_WIDTH // 2},240)}}{clean_hook}"
+            f"Dialogue: 2,{format_ass_time(0)},{format_ass_time(hook_end)},Hook,,0,0,0,,{{\\an5\\pos({canvas_width // 2},{hook_y})}}{clean_hook}"
         )
 
     if watermark_text.strip():
         clean_wm = escape_ass_text(watermark_text.strip())
         events.append(
-            f"Dialogue: 2,{format_ass_time(0)},{format_ass_time(clip_duration)},Watermark,,0,0,0,,{{\\an5\\pos({CANVAS_WIDTH // 2},1780)}}{clean_wm}"
+            f"Dialogue: 2,{format_ass_time(0)},{format_ass_time(clip_duration)},Watermark,,0,0,0,,{{\\an5\\pos({canvas_width // 2},{watermark_y})}}{clean_wm}"
         )
 
     for cue in cues:

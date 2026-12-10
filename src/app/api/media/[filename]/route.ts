@@ -22,12 +22,21 @@ export async function GET(
   const stat = fs.statSync(fullPath);
   const fileSize = stat.size;
   const ext = path.extname(safeName).toLowerCase();
-  const contentType =
-    ext === ".webm"
-      ? "video/webm"
-      : ext === ".mov"
-      ? "video/quicktime"
-      : "video/mp4";
+  const mimeMap: Record<string, string> = {
+    ".mp4": "video/mp4",
+    ".mov": "video/quicktime",
+    ".webm": "video/webm",
+    ".mkv": "video/x-matroska",
+    ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
+    ".m4a": "audio/mp4",
+    ".aac": "audio/aac",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+  };
+  const contentType = mimeMap[ext] || "application/octet-stream";
 
   const headers = new Headers();
   headers.set("Content-Type", contentType);
