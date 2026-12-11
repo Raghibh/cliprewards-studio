@@ -72,6 +72,14 @@ docker compose up --build
 
 ---
 
+## Accounts and security
+
+- Production (`npm run start` or Docker) requires an email and password. `npm run dev` also allows a guest mode, so do not expose the dev server to the internet.
+- There is no email verification or password reset yet. Add both before running a paid public service.
+- Data is stored in `.workspace/db.json`, which suits a single server. Move to a database before scaling.
+
+---
+
 ## Stripe Configuration (Optional)
 
 By default, the app uses an interactive **Sandbox Demo Checkout** when `STRIPE_SECRET_KEY` is empty. To enable live Stripe Checkout and webhooks, set these variables in `.env.local`:
@@ -87,6 +95,8 @@ For local webhook testing with the Stripe CLI:
 
 ```bash
 stripe listen --forward-to localhost:3000/api/billing/webhook
+# events used: checkout.session.completed, checkout.session.async_payment_succeeded,
+# invoice.paid, customer.subscription.deleted
 ```
 
 ---

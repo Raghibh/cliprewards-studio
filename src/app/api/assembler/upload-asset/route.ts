@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
+import { getCurrentUserId, signInRequired } from "@/lib/auth";
 import fs from "node:fs";
 import path from "node:path";
-import { UPLOADS_DIR } from "@/lib/store";
+import { assertSafeMedia, SAMPLE_FILE } from "@/lib/media";
+import { RENDERS_DIR, setFileOwner, UPLOADS_DIR } from "@/lib/store";
+import { cleanOldFiles, uploadTooLarge, withJobSlot } from "@/lib/limits";
 import type { AssemblerAsset } from "@/lib/types";
 import { runWorker } from "@/lib/worker";
 
@@ -12,6 +15,16 @@ const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp"]);
 const AUDIO_EXTS = new Set([".mp3", ".wav", ".m4a", ".aac"]);
 
 export async function POST(request: Request) {
+  const userId = await getCurrentUserId();
+  if (!userId) return signInRequired();
+  return withJobSlot(userId, () => handle(request, userId));
+}
+
+async function handle(request: Request, userId: string): Promise<Response> {
+  const tooLarge = uploadTooLarge(request);
+  if (tooLarge) return tooLarge;
+  cleanOldFiles([UPLOADS_DIR, RENDERS_DIR], [SAMPLE_FILE]);
+
   try {
     const formData = await request.formData();
     const file = formData.get("file");
@@ -45,6 +58,8 @@ export async function POST(request: Request) {
 
     const buffer = Buffer.from(await file.arrayBuffer());
     fs.writeFileSync(destPath, buffer);
+    await assertSafeMedia(destPath);
+    setFileOwner(filename, userId);
 
     let duration = kind === "image" ? 4.5 : 5.0;
     let width: number | undefined;
@@ -69,7 +84,7 @@ export async function POST(request: Request) {
       id,
       kind,
       name: file.name,
-      filePath: destPath,
+      filePath: filename,
       streamUrl: `/api/media/${encodeURIComponent(filename)}?bucket=uploads`,
       duration,
       width,

@@ -1,6 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
-import { FREE_STARTER_CLIPS } from "./billing";
+import {
+  consumeOneClipCredit,
+  FREE_STARTER_CLIPS,
+  getAvailableClipQuota,
+  refillAllowance,
+  refundCredit,
+} from "./billing";
 import type {
   ExportedClipRecord,
   UserBillingState,
@@ -18,6 +24,9 @@ interface WorkspaceDb {
   billingByUser: Record<string, UserBillingState>;
   sources: VideoSource[];
   exports: ExportedClipRecord[];
+  passwords: Record<string, string>;
+  fileOwners: Record<string, string>;
+  processedEvents: string[];
 }
 
 function ensureDirs(): void {
@@ -66,6 +75,9 @@ function createInitialDb(): WorkspaceDb {
     },
     sources: [],
     exports: [],
+    passwords: {},
+    fileOwners: {},
+    processedEvents: [],
   };
 }
 
@@ -99,17 +111,22 @@ export function readDb(): WorkspaceDb {
       billingByUser: raw.billingByUser,
       sources: raw.sources || [],
       exports: raw.exports || [],
+      passwords: raw.passwords || {},
+      fileOwners: raw.fileOwners || {},
+      processedEvents: raw.processedEvents || [],
     };
-  } catch {
-    const fallback = createInitialDb();
-    fs.writeFileSync(DB_PATH, JSON.stringify(fallback, null, 2), "utf-8");
-    return fallback;
+  } catch (err) {
+    // Stop instead of overwriting: the file may be recoverable.
+    throw new Error(`Database file ${DB_PATH} could not be read: ${(err as Error).message}`);
   }
 }
 
 export function writeDb(db: WorkspaceDb): void {
   ensureDirs();
-  fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2), "utf-8");
+  // Write to a temporary file, then swap it in, so a crash cannot leave half a file.
+  const tmp = `${DB_PATH}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(db, null, 2), "utf-8");
+  fs.renameSync(tmp, DB_PATH);
 }
 
 export function getOrCreateUser(
@@ -133,13 +150,43 @@ export function getOrCreateUser(
   return db.users[userId];
 }
 
-export function getBillingState(userId = "demo_creator"): UserBillingState {
+export function getBillingState(userId: string): UserBillingState {
   const db = readDb();
-  if (!db.billingByUser[userId]) {
-    db.billingByUser[userId] = createInitialBillingForUser(userId);
+  const current = db.billingByUser[userId];
+  const next = current ? refillAllowance(current) : createInitialBillingForUser(userId);
+  if (next !== current) {
+    db.billingByUser[userId] = next;
     writeDb(db);
   }
-  return db.billingByUser[userId];
+  return next;
+}
+
+/**
+ * Take one credit before the render starts. There is no await here, so two requests
+ * in the same Node process cannot spend the same credit.
+ */
+export function reserveCredit(userId: string, title: string) {
+  const before = getBillingState(userId);
+  if (!getAvailableClipQuota(before).canExport) return null;
+  const after = saveBillingState(consumeOneClipCredit(before, title), userId);
+  return {
+    billing: after,
+    refund: () => saveBillingState(refundCredit(getBillingState(userId), before, after), userId),
+  };
+}
+
+export function isEventProcessed(eventId: string): boolean {
+  return readDb().processedEvents.includes(eventId);
+}
+
+export function markEventProcessed(eventId: string): void {
+  const db = readDb();
+  db.processedEvents = [eventId, ...db.processedEvents].slice(0, 5000);
+  writeDb(db);
+}
+
+export function findUserByStripeCustomer(customerId: string): string | undefined {
+  return Object.entries(readDb().billingByUser).find(([, b]) => b.stripeCustomerId === customerId)?.[0];
 }
 
 export function saveBillingState(
@@ -152,24 +199,53 @@ export function saveBillingState(
   return db.billingByUser[userId];
 }
 
-export function addVideoSource(source: VideoSource): void {
+export function getPasswordHash(userId: string): string | undefined {
+  return readDb().passwords[userId];
+}
+
+export function setPasswordHash(userId: string, hash: string): void {
   const db = readDb();
-  db.sources = [source, ...db.sources.filter((s) => s.id !== source.id)].slice(0, 40);
+  db.passwords[userId] = hash;
   writeDb(db);
 }
 
-export function getVideoSource(id: string): VideoSource | undefined {
-  return readDb().sources.find((s) => s.id === id);
+export function setFileOwner(fileName: string, userId: string): void {
+  const db = readDb();
+  db.fileOwners[fileName] = userId;
+  writeDb(db);
+}
+
+export function getFileOwner(fileName: string): string | undefined {
+  return readDb().fileOwners[fileName];
+}
+
+/** Keep the newest `max` items for each user. */
+function capPerUser<T extends { userId?: string }>(items: T[], max: number): T[] {
+  const counts = new Map<string, number>();
+  return items.filter((item) => {
+    const key = item.userId || "";
+    counts.set(key, (counts.get(key) || 0) + 1);
+    return counts.get(key)! <= max;
+  });
+}
+
+export function addVideoSource(source: VideoSource): void {
+  const db = readDb();
+  const others = db.sources.filter((s) => s.id !== source.id || s.userId !== source.userId);
+  db.sources = capPerUser([source, ...others], 40);
+  writeDb(db);
+}
+
+export function getVideoSource(id: string, userId: string): VideoSource | undefined {
+  return readDb().sources.find((s) => s.id === id && s.userId === userId);
 }
 
 export function addExportRecord(record: ExportedClipRecord): void {
   const db = readDb();
-  db.exports = [record, ...db.exports].slice(0, 80);
+  db.exports = capPerUser([record, ...db.exports], 80);
   writeDb(db);
 }
 
-export function listExports(userId?: string): ExportedClipRecord[] {
-  const all = readDb().exports;
-  if (!userId) return all;
-  return all.filter((e) => !e.userId || e.userId === userId);
+export function listExports(userId: string): ExportedClipRecord[] {
+  return readDb().exports.filter((e) => e.userId === userId);
 }

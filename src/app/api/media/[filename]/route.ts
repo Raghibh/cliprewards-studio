@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import { RENDERS_DIR, UPLOADS_DIR } from "@/lib/store";
+import { getCurrentUserId, signInRequired } from "@/lib/auth";
+import { SAMPLE_FILE } from "@/lib/media";
+import { getFileOwner, RENDERS_DIR, UPLOADS_DIR } from "@/lib/store";
 
 export const runtime = "nodejs";
 
@@ -14,8 +16,12 @@ export async function GET(
   const bucket = url.searchParams.get("bucket") === "renders" ? RENDERS_DIR : UPLOADS_DIR;
   const isDownload = url.searchParams.get("download") === "1";
 
+  const userId = await getCurrentUserId();
+  if (!userId) return signInRequired();
+
   const fullPath = path.join(bucket, safeName);
-  if (!fs.existsSync(fullPath)) {
+  const allowed = safeName === SAMPLE_FILE || getFileOwner(safeName) === userId;
+  if (!allowed || !fs.existsSync(fullPath)) {
     return new Response("Media not found", { status: 404 });
   }
 

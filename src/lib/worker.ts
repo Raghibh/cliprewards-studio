@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 
-const PYTHON_BIN = process.env.PYTHON_BIN || "python";
+const PYTHON_BIN = process.env.PYTHON_BIN || (process.platform === "win32" ? "python" : "python3");
 const WORKER_SCRIPT = path.join(process.cwd(), "worker", "media_worker.py");
 const ASSEMBLER_SCRIPT = path.join(process.cwd(), "worker", "assembler_worker.py");
 

@@ -113,6 +113,10 @@ def cmd_download(args: argparse.Namespace) -> dict[str, Any]:
         "-m",
         "yt_dlp",
         "--no-playlist",
+        "--max-filesize",
+        "2G",
+        "--match-filter",
+        "!is_live",
         "-f",
         "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best",
         "--merge-output-format",
@@ -120,6 +124,7 @@ def cmd_download(args: argparse.Namespace) -> dict[str, Any]:
         "--print-json",
         "-o",
         output_template,
+        "--",
         args.url,
     ]
     proc = run_cmd(ydl_cmd)

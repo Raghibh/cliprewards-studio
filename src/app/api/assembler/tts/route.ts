@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
+import { getCurrentUserId, signInRequired } from "@/lib/auth";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { UPLOADS_DIR, WORKSPACE_DIR } from "@/lib/store";
+import { setFileOwner, UPLOADS_DIR, WORKSPACE_DIR } from "@/lib/store";
+import { withJobSlot } from "@/lib/limits";
 import type { CaptionCue } from "@/lib/types";
 import { runAssemblerWorker } from "@/lib/worker";
 
@@ -15,6 +17,12 @@ const ttsSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const userId = await getCurrentUserId();
+  if (!userId) return signInRequired();
+  return withJobSlot(userId, () => handle(request, userId));
+}
+
+async function handle(request: Request, userId: string): Promise<Response> {
   let scriptTmp = "";
   try {
     const body = await request.json();
@@ -54,9 +62,11 @@ export async function POST(request: Request) {
       outPath,
     ]);
 
+    setFileOwner(outFile, userId);
+
     return NextResponse.json({
       voiceoverId: id,
-      filePath: outPath,
+      filePath: outFile,
       audioUrl: `/api/media/${encodeURIComponent(outFile)}?bucket=uploads`,
       duration: result.duration,
       wordCount: result.wordCount,

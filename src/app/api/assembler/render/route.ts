@@ -2,15 +2,18 @@ import { NextResponse } from "next/server";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { getCurrentUserId } from "@/lib/auth";
-import { consumeOneClipCredit, getAvailableClipQuota } from "@/lib/billing";
+import { getCurrentUserId, signInRequired } from "@/lib/auth";
+import { getAvailableClipQuota } from "@/lib/billing";
 import {
   addExportRecord,
   getBillingState,
   RENDERS_DIR,
-  saveBillingState,
+  reserveCredit,
+  setFileOwner,
   WORKSPACE_DIR,
 } from "@/lib/store";
+import { withJobSlot } from "@/lib/limits";
+import { resolveUpload } from "@/lib/media";
 import type { ExportedClipRecord } from "@/lib/types";
 import { runAssemblerWorker } from "@/lib/worker";
 
@@ -58,13 +61,13 @@ const assembleSchema = z.object({
     .default([]),
   style: z.object({
     presetId: z.string(),
-    fontFamily: z.string(),
+    fontFamily: z.string().max(60).regex(/^[A-Za-z0-9 _-]+$/),
     fontSize: z.number().min(28).max(120),
-    primaryColor: z.string(),
-    highlightColor: z.string(),
-    outlineColor: z.string(),
+    primaryColor: z.string().regex(/^#[0-9a-fA-F]{3,8}$/),
+    highlightColor: z.string().regex(/^#[0-9a-fA-F]{3,8}$/),
+    outlineColor: z.string().regex(/^#[0-9a-fA-F]{3,8}$/),
     backgroundEnabled: z.boolean(),
-    backgroundColor: z.string(),
+    backgroundColor: z.string().regex(/^#[0-9a-fA-F]{3,8}$/),
     uppercase: z.boolean(),
     popScale: z.boolean(),
     xPercent: z.number().min(10).max(90),
@@ -73,6 +76,12 @@ const assembleSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const userId = await getCurrentUserId();
+  if (!userId) return signInRequired();
+  return withJobSlot(userId, () => handle(request, userId));
+}
+
+async function handle(request: Request, userId: string): Promise<Response> {
   try {
     const body = await request.json();
     const parsed = assembleSchema.safeParse(body);
@@ -83,7 +92,6 @@ export async function POST(request: Request) {
       );
     }
 
-    const userId = await getCurrentUserId();
     const billing = getBillingState(userId);
     const quota = getAvailableClipQuota(billing);
     if (!quota.canExport) {
@@ -98,6 +106,15 @@ export async function POST(request: Request) {
       );
     }
 
+    let clips, voiceoverPath, musicPath;
+    try {
+      clips = parsed.data.clips.map((c) => ({ ...c, path: resolveUpload(c.path, userId) }));
+      voiceoverPath = parsed.data.voiceoverPath ? resolveUpload(parsed.data.voiceoverPath, userId) : "";
+      musicPath = parsed.data.musicPath ? resolveUpload(parsed.data.musicPath, userId) : "";
+    } catch (err) {
+      return NextResponse.json({ error: (err as Error).message }, { status: 400 });
+    }
+
     fs.mkdirSync(RENDERS_DIR, { recursive: true });
     const exportId = `asm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const outputFile = `${exportId}.mp4`;
@@ -108,9 +125,9 @@ export async function POST(request: Request) {
       payloadPath,
       JSON.stringify(
         {
-          clips: parsed.data.clips,
-          voiceoverPath: parsed.data.voiceoverPath,
-          musicPath: parsed.data.musicPath,
+          clips,
+          voiceoverPath,
+          musicPath,
           musicVolume: parsed.data.musicVolume,
           ducking: parsed.data.ducking,
           crossfadeSec: parsed.data.crossfadeSec,
@@ -127,6 +144,13 @@ export async function POST(request: Request) {
       "utf-8"
     );
 
+    const reservation = reserveCredit(userId, parsed.data.title);
+    if (!reservation) {
+      fs.unlinkSync(payloadPath);
+      return NextResponse.json({ error: "You have no credits left.", code: "OUT_OF_CREDITS" }, { status: 402 });
+    }
+
+    let succeeded = false;
     try {
       const assembled = await runAssemblerWorker<{
         outputPath: string;
@@ -136,10 +160,7 @@ export async function POST(request: Request) {
         sizeBytes: number;
       }>(["assemble", "--payload", payloadPath], 600_000);
 
-      const updatedBilling = saveBillingState(
-        consumeOneClipCredit(billing, parsed.data.title),
-        userId
-      );
+      succeeded = true;
 
       const record: ExportedClipRecord = {
         id: exportId,
@@ -154,13 +175,15 @@ export async function POST(request: Request) {
         sizeBytes: assembled.sizeBytes,
       };
       addExportRecord(record);
+      setFileOwner(outputFile, userId);
 
       return NextResponse.json({
         exportRecord: record,
         previewUrl: `/api/media/${encodeURIComponent(outputFile)}?bucket=renders`,
-        billing: updatedBilling,
+        billing: reservation.billing,
       });
     } finally {
+      if (!succeeded) reservation.refund();
       if (fs.existsSync(payloadPath)) {
         fs.unlinkSync(payloadPath);
       }

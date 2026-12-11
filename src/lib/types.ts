@@ -66,6 +66,7 @@ export interface AssemblerAsset {
 
 export interface VideoSource {
   id: string;
+  userId?: string;
   kind: "youtube" | "desktop" | "sample" | "broll";
   title: string;
   channel: string;
@@ -114,6 +115,8 @@ export interface UserBillingState {
   billingCycle: "none" | "monthly" | "yearly";
   renewalDate: string | null;
   stripeCustomerId?: string;
+  stripeSubscriptionId?: string;
+  allowanceResetAt?: string | null;
   transactions: BillingTransaction[];
 }
 

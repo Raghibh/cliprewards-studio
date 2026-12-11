@@ -97,6 +97,7 @@ export default function ClipStudioPage() {
         setBillingEnabled(Boolean(bData.billingEnabled));
         setExportsList(bData.exports || []);
         setStripeConfigured(Boolean(bData.stripeConfigured));
+        if (!bData.user) setAccountOpen(true);
       }
       if (healthRes.ok) {
         const hData = await healthRes.json();

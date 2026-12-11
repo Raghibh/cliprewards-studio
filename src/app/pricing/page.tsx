@@ -8,7 +8,6 @@ import {
   Coins,
   Crown,
   Loader2,
-  RefreshCw,
   ShieldCheck,
   Sparkles,
   Zap,
@@ -53,6 +52,7 @@ export default function PricingPage() {
         body: JSON.stringify({ productId }),
       });
       const data = await res.json();
+      if (res.status === 401) throw new Error("Please sign in on the Clip Studio page first.");
       if (!res.ok) throw new Error(data.error || "Checkout failed");
       if (data.mode === "stripe" && data.checkoutUrl) {
         window.location.href = data.checkoutUrl;
@@ -69,7 +69,7 @@ export default function PricingPage() {
     }
   };
 
-  const handleBillingAction = async (action: "cancel_subscription" | "reset_demo") => {
+  const handleBillingAction = async (action: "cancel_subscription") => {
     setLoadingId(action);
     try {
       const res = await fetch("/api/billing", {
@@ -80,11 +80,7 @@ export default function PricingPage() {
       const data = await res.json();
       if (res.ok && data.billing) {
         setBilling(data.billing);
-        setBanner(
-          action === "reset_demo"
-            ? "Demo account reset to 10 Free Starter Clips."
-            : "Subscription canceled. Reverted to Free tier."
-        );
+        setBanner("Subscription canceled. You will not be charged again.");
       }
     } finally {
       setLoadingId(null);
@@ -130,15 +126,6 @@ export default function PricingPage() {
                 Cancel Subscription
               </button>
             )}
-            <button
-              type="button"
-              disabled={loadingId !== null}
-              onClick={() => handleBillingAction("reset_demo")}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800 cursor-pointer"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Reset Demo Quota
-            </button>
           </div>
         </div>
 

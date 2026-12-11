@@ -2,16 +2,18 @@ import { NextResponse } from "next/server";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { getCurrentUserId } from "@/lib/auth";
-import { consumeOneClipCredit, getAvailableClipQuota, isSaasBillingEnabled } from "@/lib/billing";
+import { getCurrentUserId, signInRequired } from "@/lib/auth";
+import { getAvailableClipQuota, isSaasBillingEnabled } from "@/lib/billing";
 import {
   addExportRecord,
   getBillingState,
   getVideoSource,
   RENDERS_DIR,
-  saveBillingState,
+  reserveCredit,
+  setFileOwner,
   WORKSPACE_DIR,
 } from "@/lib/store";
+import { withJobSlot } from "@/lib/limits";
 import type { ExportedClipRecord } from "@/lib/types";
 import { runWorker } from "@/lib/worker";
 
@@ -56,13 +58,13 @@ const batchSchema = z.object({
   ),
   style: z.object({
     presetId: z.string(),
-    fontFamily: z.string(),
+    fontFamily: z.string().max(60).regex(/^[A-Za-z0-9 _-]+$/),
     fontSize: z.number().min(28).max(120),
-    primaryColor: z.string(),
-    highlightColor: z.string(),
-    outlineColor: z.string(),
+    primaryColor: z.string().regex(/^#[0-9a-fA-F]{3,8}$/),
+    highlightColor: z.string().regex(/^#[0-9a-fA-F]{3,8}$/),
+    outlineColor: z.string().regex(/^#[0-9a-fA-F]{3,8}$/),
     backgroundEnabled: z.boolean(),
-    backgroundColor: z.string(),
+    backgroundColor: z.string().regex(/^#[0-9a-fA-F]{3,8}$/),
     uppercase: z.boolean(),
     popScale: z.boolean(),
     xPercent: z.number().min(10).max(90),
@@ -82,6 +84,12 @@ const batchSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const userId = await getCurrentUserId();
+  if (!userId) return signInRequired();
+  return withJobSlot(userId, () => handle(request, userId));
+}
+
+async function handle(request: Request, userId: string): Promise<Response> {
   try {
     const body = await request.json();
     const parsed = batchSchema.safeParse(body);
@@ -92,7 +100,6 @@ export async function POST(request: Request) {
       );
     }
 
-    const userId = await getCurrentUserId();
     let billing = getBillingState(userId);
     const quota = getAvailableClipQuota(billing);
 
@@ -107,13 +114,13 @@ export async function POST(request: Request) {
       );
     }
 
-    const source = getVideoSource(parsed.data.sourceId);
+    const source = getVideoSource(parsed.data.sourceId, userId);
     if (!source || !fs.existsSync(source.filePath)) {
       return NextResponse.json({ error: "Source video file not found." }, { status: 404 });
     }
 
     const brollSource = parsed.data.brollSourceId
-      ? getVideoSource(parsed.data.brollSourceId)
+      ? getVideoSource(parsed.data.brollSourceId, userId)
       : undefined;
 
     fs.mkdirSync(RENDERS_DIR, { recursive: true });
@@ -121,6 +128,7 @@ export async function POST(request: Request) {
 
     for (const item of parsed.data.clips) {
       if (item.endTime <= item.startTime + 0.4) continue;
+      if (source.duration > 0 && item.startTime >= source.duration) continue;
 
       const exportId = `batch_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       const outputFile = `${exportId}.mp4`;
@@ -157,6 +165,13 @@ export async function POST(request: Request) {
         "utf-8"
       );
 
+      const reservation = reserveCredit(userId, item.title);
+      if (!reservation) {
+        fs.unlinkSync(payloadPath);
+        break;
+      }
+
+      let succeeded = false;
       try {
         const rendered = await runWorker<{
           outputPath: string;
@@ -164,7 +179,8 @@ export async function POST(request: Request) {
           sizeBytes: number;
         }>(["render", "--payload", payloadPath], 300_000);
 
-        billing = saveBillingState(consumeOneClipCredit(billing, item.title), userId);
+        succeeded = true;
+        billing = reservation.billing;
 
         const record: ExportedClipRecord = {
           id: exportId,
@@ -181,8 +197,10 @@ export async function POST(request: Request) {
           sizeBytes: rendered.sizeBytes,
         };
         addExportRecord(record);
+        setFileOwner(outputFile, userId);
         exported.push(record);
       } finally {
+        if (!succeeded) reservation.refund();
         if (fs.existsSync(payloadPath)) {
           fs.unlinkSync(payloadPath);
         }
