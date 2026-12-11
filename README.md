@@ -2,6 +2,15 @@
 
 > Open-source **YouTube & Desktop Video Clipper + AI Video Assembler** built for **[Content Rewards](https://contentrewards.com/)** creators and short-form video teams — by **[AutomateUnit](https://automateunit.com)**.
 
+<p align="center">
+  <img src="docs/screenshot.png" alt="ClipRewards Studio: video source, vertical preview and caption editor" width="100%">
+</p>
+
+**Free to self-host. No watermark by default.** If it saves you time, please give it a ⭐ so others can find it.
+
+> **Want it set up for you, or a branded version?** [Contact AutomateUnit](https://automateunit.com).
+> Only clip videos you own or have permission to use.
+
 Turn long-form podcasts, streams, and AI-generated clips into viral **9:16 vertical shorts** or **16:9 YouTube videos** with **line-by-line animated captions**, **free `edge-tts` voiceovers**, **auto-ducking music**, **face-tracking**, **split-screen mode**, and **waveform silence removal**.
 
 ---
@@ -82,7 +91,7 @@ docker compose up --build
 
 ## Stripe Configuration (Optional)
 
-By default, the app uses an interactive **Sandbox Demo Checkout** when `STRIPE_SECRET_KEY` is empty. To enable live Stripe Checkout and webhooks, set these variables in `.env.local`:
+In `npm run dev`, an empty `STRIPE_SECRET_KEY` gives a **Sandbox Demo Checkout**; production refuses it. To enable live Stripe Checkout and webhooks, set these variables in `.env.local`:
 
 ```env
 STRIPE_SECRET_KEY=sk_test_...
