@@ -2,15 +2,17 @@ import { NextResponse } from "next/server";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { getCurrentUserId } from "@/lib/auth";
+import { getCurrentUserId, signInRequired } from "@/lib/auth";
 import { consumeOneClipCredit, getAvailableClipQuota } from "@/lib/billing";
 import {
   addExportRecord,
   getBillingState,
   RENDERS_DIR,
   saveBillingState,
+  setFileOwner,
   WORKSPACE_DIR,
 } from "@/lib/store";
+import { withJobSlot } from "@/lib/limits";
 import { resolveUpload } from "@/lib/media";
 import type { ExportedClipRecord } from "@/lib/types";
 import { runAssemblerWorker } from "@/lib/worker";
@@ -74,6 +76,12 @@ const assembleSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const userId = await getCurrentUserId();
+  if (!userId) return signInRequired();
+  return withJobSlot(userId, () => handle(request, userId));
+}
+
+async function handle(request: Request, userId: string): Promise<Response> {
   try {
     const body = await request.json();
     const parsed = assembleSchema.safeParse(body);
@@ -84,7 +92,6 @@ export async function POST(request: Request) {
       );
     }
 
-    const userId = await getCurrentUserId();
     const billing = getBillingState(userId);
     const quota = getAvailableClipQuota(billing);
     if (!quota.canExport) {
@@ -101,9 +108,9 @@ export async function POST(request: Request) {
 
     let clips, voiceoverPath, musicPath;
     try {
-      clips = parsed.data.clips.map((c) => ({ ...c, path: resolveUpload(c.path) }));
-      voiceoverPath = parsed.data.voiceoverPath ? resolveUpload(parsed.data.voiceoverPath) : "";
-      musicPath = parsed.data.musicPath ? resolveUpload(parsed.data.musicPath) : "";
+      clips = parsed.data.clips.map((c) => ({ ...c, path: resolveUpload(c.path, userId) }));
+      voiceoverPath = parsed.data.voiceoverPath ? resolveUpload(parsed.data.voiceoverPath, userId) : "";
+      musicPath = parsed.data.musicPath ? resolveUpload(parsed.data.musicPath, userId) : "";
     } catch (err) {
       return NextResponse.json({ error: (err as Error).message }, { status: 400 });
     }
@@ -164,6 +171,7 @@ export async function POST(request: Request) {
         sizeBytes: assembled.sizeBytes,
       };
       addExportRecord(record);
+      setFileOwner(outputFile, userId);
 
       return NextResponse.json({
         exportRecord: record,

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { z } from "zod";
-import { getCurrentUserId } from "@/lib/auth";
+import { getCurrentUserId, signInRequired } from "@/lib/auth";
 import { applyProductPurchase, getAvailableClipQuota, getProductById } from "@/lib/billing";
 import { getBillingState, saveBillingState } from "@/lib/store";
 
@@ -25,6 +25,7 @@ export async function POST(request: Request) {
     }
 
     const userId = await getCurrentUserId();
+    if (!userId) return signInRequired();
     const stripeKey = process.env.STRIPE_SECRET_KEY;
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 

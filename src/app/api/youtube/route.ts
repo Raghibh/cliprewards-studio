@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
+import { getCurrentUserId, signInRequired } from "@/lib/auth";
 import path from "node:path";
 import { z } from "zod";
-import { addVideoSource, UPLOADS_DIR } from "@/lib/store";
+import { addVideoSource, setFileOwner, UPLOADS_DIR } from "@/lib/store";
+import { withJobSlot } from "@/lib/limits";
 import type { VideoSource } from "@/lib/types";
 import { runWorker } from "@/lib/worker";
 
@@ -35,6 +37,12 @@ const youtubeSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const userId = await getCurrentUserId();
+  if (!userId) return signInRequired();
+  return withJobSlot(userId, () => handle(request, userId));
+}
+
+async function handle(request: Request, userId: string): Promise<Response> {
   try {
     const body = await request.json();
     const parsed = youtubeSchema.safeParse(body);
@@ -58,6 +66,7 @@ export async function POST(request: Request) {
     const filename = path.basename(result.filePath);
     const source: VideoSource = {
       id,
+      userId,
       kind: "youtube",
       title: result.title || "YouTube Video",
       channel: result.channel || "YouTube Creator",
@@ -71,6 +80,7 @@ export async function POST(request: Request) {
     };
 
     addVideoSource(source);
+    setFileOwner(filename, userId);
     return NextResponse.json({ source: { ...source, filePath: filename } });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to download YouTube video.";

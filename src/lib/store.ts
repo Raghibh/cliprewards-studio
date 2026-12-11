@@ -18,6 +18,8 @@ interface WorkspaceDb {
   billingByUser: Record<string, UserBillingState>;
   sources: VideoSource[];
   exports: ExportedClipRecord[];
+  passwords: Record<string, string>;
+  fileOwners: Record<string, string>;
 }
 
 function ensureDirs(): void {
@@ -66,6 +68,8 @@ function createInitialDb(): WorkspaceDb {
     },
     sources: [],
     exports: [],
+    passwords: {},
+    fileOwners: {},
   };
 }
 
@@ -99,6 +103,8 @@ export function readDb(): WorkspaceDb {
       billingByUser: raw.billingByUser,
       sources: raw.sources || [],
       exports: raw.exports || [],
+      passwords: raw.passwords || {},
+      fileOwners: raw.fileOwners || {},
     };
   } catch {
     const fallback = createInitialDb();
@@ -152,24 +158,53 @@ export function saveBillingState(
   return db.billingByUser[userId];
 }
 
-export function addVideoSource(source: VideoSource): void {
+export function getPasswordHash(userId: string): string | undefined {
+  return readDb().passwords[userId];
+}
+
+export function setPasswordHash(userId: string, hash: string): void {
   const db = readDb();
-  db.sources = [source, ...db.sources.filter((s) => s.id !== source.id)].slice(0, 40);
+  db.passwords[userId] = hash;
   writeDb(db);
 }
 
-export function getVideoSource(id: string): VideoSource | undefined {
-  return readDb().sources.find((s) => s.id === id);
+export function setFileOwner(fileName: string, userId: string): void {
+  const db = readDb();
+  db.fileOwners[fileName] = userId;
+  writeDb(db);
+}
+
+export function getFileOwner(fileName: string): string | undefined {
+  return readDb().fileOwners[fileName];
+}
+
+/** Keep the newest `max` items for each user. */
+function capPerUser<T extends { userId?: string }>(items: T[], max: number): T[] {
+  const counts = new Map<string, number>();
+  return items.filter((item) => {
+    const key = item.userId || "";
+    counts.set(key, (counts.get(key) || 0) + 1);
+    return counts.get(key)! <= max;
+  });
+}
+
+export function addVideoSource(source: VideoSource): void {
+  const db = readDb();
+  const others = db.sources.filter((s) => s.id !== source.id || s.userId !== source.userId);
+  db.sources = capPerUser([source, ...others], 40);
+  writeDb(db);
+}
+
+export function getVideoSource(id: string, userId: string): VideoSource | undefined {
+  return readDb().sources.find((s) => s.id === id && s.userId === userId);
 }
 
 export function addExportRecord(record: ExportedClipRecord): void {
   const db = readDb();
-  db.exports = [record, ...db.exports].slice(0, 80);
+  db.exports = capPerUser([record, ...db.exports], 80);
   writeDb(db);
 }
 
-export function listExports(userId?: string): ExportedClipRecord[] {
-  const all = readDb().exports;
-  if (!userId) return all;
-  return all.filter((e) => !e.userId || e.userId === userId);
+export function listExports(userId: string): ExportedClipRecord[] {
+  return readDb().exports.filter((e) => e.userId === userId);
 }

@@ -2,7 +2,9 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
-import { UPLOADS_DIR } from "./store";
+import { getFileOwner, UPLOADS_DIR } from "./store";
+
+export const SAMPLE_FILE = "sample_content_rewards_demo.mp4";
 
 const execFileAsync = promisify(execFile);
 
@@ -20,9 +22,9 @@ const SAFE_FORMATS = new Set([
 ]);
 
 /** Turn a client-supplied file name into a path inside the uploads folder, or throw. */
-export function resolveUpload(name: string): string {
+export function resolveUpload(name: string, userId: string): string {
   const fullPath = path.join(UPLOADS_DIR, path.basename(name));
-  if (path.basename(name) !== name || !fs.existsSync(fullPath) || !fs.lstatSync(fullPath).isFile()) {
+  if (path.basename(name) !== name || !fs.existsSync(fullPath) || !fs.lstatSync(fullPath).isFile() || getFileOwner(name) !== userId) {
     throw new Error("Unknown media file. Please upload it again.");
   }
   return fullPath;

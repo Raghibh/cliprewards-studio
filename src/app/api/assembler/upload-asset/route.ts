@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
+import { getCurrentUserId, signInRequired } from "@/lib/auth";
 import fs from "node:fs";
 import path from "node:path";
 import { assertSafeMedia } from "@/lib/media";
-import { UPLOADS_DIR } from "@/lib/store";
+import { setFileOwner, UPLOADS_DIR } from "@/lib/store";
+import { withJobSlot } from "@/lib/limits";
 import type { AssemblerAsset } from "@/lib/types";
 import { runWorker } from "@/lib/worker";
 
@@ -13,6 +15,12 @@ const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp"]);
 const AUDIO_EXTS = new Set([".mp3", ".wav", ".m4a", ".aac"]);
 
 export async function POST(request: Request) {
+  const userId = await getCurrentUserId();
+  if (!userId) return signInRequired();
+  return withJobSlot(userId, () => handle(request, userId));
+}
+
+async function handle(request: Request, userId: string): Promise<Response> {
   try {
     const formData = await request.formData();
     const file = formData.get("file");
@@ -47,6 +55,7 @@ export async function POST(request: Request) {
     const buffer = Buffer.from(await file.arrayBuffer());
     fs.writeFileSync(destPath, buffer);
     await assertSafeMedia(destPath);
+    setFileOwner(filename, userId);
 
     let duration = kind === "image" ? 4.5 : 5.0;
     let width: number | undefined;

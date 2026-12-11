@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
+import { getCurrentUserId, signInRequired } from "@/lib/auth";
 import fs from "node:fs";
 import path from "node:path";
+import { SAMPLE_FILE } from "@/lib/media";
 import { addVideoSource, UPLOADS_DIR } from "@/lib/store";
 import type { AudioAnalysisResult, CaptionCue, VideoSource, ViralHookCandidate } from "@/lib/types";
 import { generateSampleDemoVideo } from "@/lib/worker";
@@ -138,8 +140,10 @@ const DEMO_WAVEFORM: AudioAnalysisResult = {
 };
 
 export async function POST() {
+  const userId = await getCurrentUserId();
+  if (!userId) return signInRequired();
   try {
-    const filename = "sample_content_rewards_demo.mp4";
+    const filename = SAMPLE_FILE;
     const filePath = path.join(UPLOADS_DIR, filename);
     if (!fs.existsSync(filePath)) {
       await generateSampleDemoVideo(filePath);
@@ -147,6 +151,7 @@ export async function POST() {
 
     const source: VideoSource = {
       id: "sample_demo",
+      userId,
       kind: "sample",
       title: "Content Rewards Clipping Demo (22s)",
       channel: "ClipRewards Sample Studio",

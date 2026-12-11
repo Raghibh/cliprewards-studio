@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentUserId } from "@/lib/auth";
+import { getCurrentUserId, signInRequired } from "@/lib/auth";
 import { FREE_STARTER_CLIPS, getAvailableClipQuota, isSaasBillingEnabled, PRICING_CATALOG } from "@/lib/billing";
 import { getBillingState, getOrCreateUser, listExports, saveBillingState } from "@/lib/store";
 
@@ -7,6 +7,16 @@ export const runtime = "nodejs";
 
 export async function GET() {
   const userId = await getCurrentUserId();
+  if (!userId) {
+    return NextResponse.json({
+      user: null,
+      billing: null,
+      catalog: PRICING_CATALOG,
+      exports: [],
+      billingEnabled: isSaasBillingEnabled(),
+      stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY),
+    });
+  }
   const user = getOrCreateUser(userId);
   const billing = getBillingState(userId);
   const quota = getAvailableClipQuota(billing);
@@ -25,6 +35,7 @@ export async function POST(request: Request) {
   try {
     const body = (await request.json()) as { action?: string };
     const userId = await getCurrentUserId();
+    if (!userId) return signInRequired();
     const current = getBillingState(userId);
 
     if (body.action === "cancel_subscription") {

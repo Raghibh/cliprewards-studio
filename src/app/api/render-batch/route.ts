@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { getCurrentUserId } from "@/lib/auth";
+import { getCurrentUserId, signInRequired } from "@/lib/auth";
 import { consumeOneClipCredit, getAvailableClipQuota, isSaasBillingEnabled } from "@/lib/billing";
 import {
   addExportRecord,
@@ -10,8 +10,10 @@ import {
   getVideoSource,
   RENDERS_DIR,
   saveBillingState,
+  setFileOwner,
   WORKSPACE_DIR,
 } from "@/lib/store";
+import { withJobSlot } from "@/lib/limits";
 import type { ExportedClipRecord } from "@/lib/types";
 import { runWorker } from "@/lib/worker";
 
@@ -82,6 +84,12 @@ const batchSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const userId = await getCurrentUserId();
+  if (!userId) return signInRequired();
+  return withJobSlot(userId, () => handle(request, userId));
+}
+
+async function handle(request: Request, userId: string): Promise<Response> {
   try {
     const body = await request.json();
     const parsed = batchSchema.safeParse(body);
@@ -92,7 +100,6 @@ export async function POST(request: Request) {
       );
     }
 
-    const userId = await getCurrentUserId();
     let billing = getBillingState(userId);
     const quota = getAvailableClipQuota(billing);
 
@@ -107,13 +114,13 @@ export async function POST(request: Request) {
       );
     }
 
-    const source = getVideoSource(parsed.data.sourceId);
+    const source = getVideoSource(parsed.data.sourceId, userId);
     if (!source || !fs.existsSync(source.filePath)) {
       return NextResponse.json({ error: "Source video file not found." }, { status: 404 });
     }
 
     const brollSource = parsed.data.brollSourceId
-      ? getVideoSource(parsed.data.brollSourceId)
+      ? getVideoSource(parsed.data.brollSourceId, userId)
       : undefined;
 
     fs.mkdirSync(RENDERS_DIR, { recursive: true });
@@ -181,6 +188,7 @@ export async function POST(request: Request) {
           sizeBytes: rendered.sizeBytes,
         };
         addExportRecord(record);
+        setFileOwner(outputFile, userId);
         exported.push(record);
       } finally {
         if (fs.existsSync(payloadPath)) {

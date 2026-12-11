@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
+import { getCurrentUserId, signInRequired } from "@/lib/auth";
 import { z } from "zod";
 import { getVideoSource } from "@/lib/store";
+import { withJobSlot } from "@/lib/limits";
 import type { CaptionCue, ViralHookCandidate } from "@/lib/types";
 import { runWorker } from "@/lib/worker";
 
@@ -13,6 +15,12 @@ const transcribeSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const userId = await getCurrentUserId();
+  if (!userId) return signInRequired();
+  return withJobSlot(userId, () => handle(request, userId));
+}
+
+async function handle(request: Request, userId: string): Promise<Response> {
   try {
     const body = await request.json();
     const parsed = transcribeSchema.safeParse(body);
@@ -23,7 +31,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const source = getVideoSource(parsed.data.sourceId);
+    const source = getVideoSource(parsed.data.sourceId, userId);
     if (!source) {
       return NextResponse.json({ error: "Video source not found." }, { status: 404 });
     }

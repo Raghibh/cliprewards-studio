@@ -1,14 +1,22 @@
 import { NextResponse } from "next/server";
+import { getCurrentUserId, signInRequired } from "@/lib/auth";
 import fs from "node:fs";
 import path from "node:path";
 import { assertSafeMedia } from "@/lib/media";
-import { addVideoSource, UPLOADS_DIR } from "@/lib/store";
+import { addVideoSource, setFileOwner, UPLOADS_DIR } from "@/lib/store";
+import { withJobSlot } from "@/lib/limits";
 import type { VideoSource } from "@/lib/types";
 import { runWorker } from "@/lib/worker";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
+  const userId = await getCurrentUserId();
+  if (!userId) return signInRequired();
+  return withJobSlot(userId, () => handle(request, userId));
+}
+
+async function handle(request: Request, userId: string): Promise<Response> {
   try {
     const formData = await request.formData();
     const file = formData.get("file");
@@ -45,6 +53,7 @@ export async function POST(request: Request) {
 
     const source: VideoSource = {
       id,
+      userId,
       kind,
       title: file.name.replace(/\.[^/.]+$/, ""),
       channel: kind === "broll" ? "Split-Screen B-Roll" : "Desktop Upload",
@@ -57,6 +66,7 @@ export async function POST(request: Request) {
     };
 
     addVideoSource(source);
+    setFileOwner(filename, userId);
     return NextResponse.json({ source: { ...source, filePath: filename } });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Upload failed.";

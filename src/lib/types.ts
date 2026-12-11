@@ -66,6 +66,7 @@ export interface AssemblerAsset {
 
 export interface VideoSource {
   id: string;
+  userId?: string;
   kind: "youtube" | "desktop" | "sample" | "broll";
   title: string;
   channel: string;
