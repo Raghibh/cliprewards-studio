@@ -3,13 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { getCurrentUserId, signInRequired } from "@/lib/auth";
-import { consumeOneClipCredit, getAvailableClipQuota, isSaasBillingEnabled } from "@/lib/billing";
+import { getAvailableClipQuota, isSaasBillingEnabled } from "@/lib/billing";
 import {
   addExportRecord,
   getBillingState,
   getVideoSource,
   RENDERS_DIR,
-  saveBillingState,
+  reserveCredit,
   setFileOwner,
   WORKSPACE_DIR,
 } from "@/lib/store";
@@ -164,6 +164,13 @@ async function handle(request: Request, userId: string): Promise<Response> {
         "utf-8"
       );
 
+      const reservation = reserveCredit(userId, item.title);
+      if (!reservation) {
+        fs.unlinkSync(payloadPath);
+        break;
+      }
+
+      let succeeded = false;
       try {
         const rendered = await runWorker<{
           outputPath: string;
@@ -171,7 +178,8 @@ async function handle(request: Request, userId: string): Promise<Response> {
           sizeBytes: number;
         }>(["render", "--payload", payloadPath], 300_000);
 
-        billing = saveBillingState(consumeOneClipCredit(billing, item.title), userId);
+        succeeded = true;
+        billing = reservation.billing;
 
         const record: ExportedClipRecord = {
           id: exportId,
@@ -191,6 +199,7 @@ async function handle(request: Request, userId: string): Promise<Response> {
         setFileOwner(outputFile, userId);
         exported.push(record);
       } finally {
+        if (!succeeded) reservation.refund();
         if (fs.existsSync(payloadPath)) {
           fs.unlinkSync(payloadPath);
         }

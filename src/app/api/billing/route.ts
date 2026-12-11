@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
+import Stripe from "stripe";
 import { getCurrentUserId, signInRequired } from "@/lib/auth";
-import { FREE_STARTER_CLIPS, getAvailableClipQuota, isSaasBillingEnabled, PRICING_CATALOG } from "@/lib/billing";
+import { getAvailableClipQuota, isSaasBillingEnabled, PRICING_CATALOG } from "@/lib/billing";
 import { getBillingState, getOrCreateUser, listExports, saveBillingState } from "@/lib/store";
 
 export const runtime = "nodejs";
@@ -39,42 +40,30 @@ export async function POST(request: Request) {
     const current = getBillingState(userId);
 
     if (body.action === "cancel_subscription") {
+      const stripeKey = process.env.STRIPE_SECRET_KEY;
+      if (stripeKey) {
+        if (!current.stripeSubscriptionId) {
+          return NextResponse.json(
+            { error: "No Stripe subscription is linked to this account. Please contact support." },
+            { status: 409 }
+          );
+        }
+        // Stops future charges. Access stays until the paid period ends.
+        await new Stripe(stripeKey).subscriptions.update(current.stripeSubscriptionId, {
+          cancel_at_period_end: true,
+        });
+      }
       const updated = saveBillingState(
-        {
-          ...current,
-          plan: "free",
-          subscriptionStatus: "canceled",
-          billingCycle: "none",
-          monthlyAllowanceRemaining: 0,
-          renewalDate: null,
-        },
-        userId
-      );
-      return NextResponse.json({ billing: updated, quota: getAvailableClipQuota(updated) });
-    }
-
-    if (body.action === "reset_demo") {
-      const updated = saveBillingState(
-        {
-          ...current,
-          plan: "free",
-          freeClipsRemaining: FREE_STARTER_CLIPS,
-          creditsBalance: 0,
-          monthlyAllowanceRemaining: 0,
-          subscriptionStatus: "none",
-          billingCycle: "none",
-          renewalDate: null,
-          transactions: [
-            {
-              id: `tx_reset_${Date.now()}`,
-              type: "free_grant",
-              label: `Demo Reset (${FREE_STARTER_CLIPS} Free Clips)`,
-              deltaCredits: FREE_STARTER_CLIPS,
-              amountUsd: 0,
-              createdAt: new Date().toISOString(),
+        stripeKey
+          ? { ...current, subscriptionStatus: "canceled" }
+          : {
+              ...current,
+              plan: "free",
+              subscriptionStatus: "canceled",
+              billingCycle: "none",
+              monthlyAllowanceRemaining: 0,
+              renewalDate: null,
             },
-          ],
-        },
         userId
       );
       return NextResponse.json({ billing: updated, quota: getAvailableClipQuota(updated) });

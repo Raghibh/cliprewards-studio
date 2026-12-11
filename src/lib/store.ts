@@ -1,6 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
-import { FREE_STARTER_CLIPS } from "./billing";
+import {
+  consumeOneClipCredit,
+  FREE_STARTER_CLIPS,
+  getAvailableClipQuota,
+  refillAllowance,
+  refundCredit,
+} from "./billing";
 import type {
   ExportedClipRecord,
   UserBillingState,
@@ -20,6 +26,7 @@ interface WorkspaceDb {
   exports: ExportedClipRecord[];
   passwords: Record<string, string>;
   fileOwners: Record<string, string>;
+  processedEvents: string[];
 }
 
 function ensureDirs(): void {
@@ -70,6 +77,7 @@ function createInitialDb(): WorkspaceDb {
     exports: [],
     passwords: {},
     fileOwners: {},
+    processedEvents: [],
   };
 }
 
@@ -105,17 +113,20 @@ export function readDb(): WorkspaceDb {
       exports: raw.exports || [],
       passwords: raw.passwords || {},
       fileOwners: raw.fileOwners || {},
+      processedEvents: raw.processedEvents || [],
     };
-  } catch {
-    const fallback = createInitialDb();
-    fs.writeFileSync(DB_PATH, JSON.stringify(fallback, null, 2), "utf-8");
-    return fallback;
+  } catch (err) {
+    // Stop instead of overwriting: the file may be recoverable.
+    throw new Error(`Database file ${DB_PATH} could not be read: ${(err as Error).message}`);
   }
 }
 
 export function writeDb(db: WorkspaceDb): void {
   ensureDirs();
-  fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2), "utf-8");
+  // Write to a temporary file, then swap it in, so a crash cannot leave half a file.
+  const tmp = `${DB_PATH}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(db, null, 2), "utf-8");
+  fs.renameSync(tmp, DB_PATH);
 }
 
 export function getOrCreateUser(
@@ -139,13 +150,43 @@ export function getOrCreateUser(
   return db.users[userId];
 }
 
-export function getBillingState(userId = "demo_creator"): UserBillingState {
+export function getBillingState(userId: string): UserBillingState {
   const db = readDb();
-  if (!db.billingByUser[userId]) {
-    db.billingByUser[userId] = createInitialBillingForUser(userId);
+  const current = db.billingByUser[userId];
+  const next = current ? refillAllowance(current) : createInitialBillingForUser(userId);
+  if (next !== current) {
+    db.billingByUser[userId] = next;
     writeDb(db);
   }
-  return db.billingByUser[userId];
+  return next;
+}
+
+/**
+ * Take one credit before the render starts. There is no await here, so two requests
+ * in the same Node process cannot spend the same credit.
+ */
+export function reserveCredit(userId: string, title: string) {
+  const before = getBillingState(userId);
+  if (!getAvailableClipQuota(before).canExport) return null;
+  const after = saveBillingState(consumeOneClipCredit(before, title), userId);
+  return {
+    billing: after,
+    refund: () => saveBillingState(refundCredit(getBillingState(userId), before, after), userId),
+  };
+}
+
+export function isEventProcessed(eventId: string): boolean {
+  return readDb().processedEvents.includes(eventId);
+}
+
+export function markEventProcessed(eventId: string): void {
+  const db = readDb();
+  db.processedEvents = [eventId, ...db.processedEvents].slice(0, 5000);
+  writeDb(db);
+}
+
+export function findUserByStripeCustomer(customerId: string): string | undefined {
+  return Object.entries(readDb().billingByUser).find(([, b]) => b.stripeCustomerId === customerId)?.[0];
 }
 
 export function saveBillingState(

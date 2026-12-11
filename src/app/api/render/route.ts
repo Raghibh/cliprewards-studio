@@ -3,13 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { getCurrentUserId, signInRequired } from "@/lib/auth";
-import { consumeOneClipCredit, getAvailableClipQuota, isSaasBillingEnabled } from "@/lib/billing";
+import { getAvailableClipQuota, isSaasBillingEnabled } from "@/lib/billing";
 import {
   addExportRecord,
   getBillingState,
   getVideoSource,
   RENDERS_DIR,
-  saveBillingState,
+  reserveCredit,
   setFileOwner,
   WORKSPACE_DIR,
 } from "@/lib/store";
@@ -156,6 +156,13 @@ async function handle(request: Request, userId: string): Promise<Response> {
       "utf-8"
     );
 
+    const reservation = reserveCredit(userId, parsed.data.title);
+    if (!reservation) {
+      fs.unlinkSync(payloadPath);
+      return NextResponse.json({ error: "You have no credits left.", code: "OUT_OF_CREDITS" }, { status: 402 });
+    }
+
+    let succeeded = false;
     try {
       const rendered = await runWorker<{
         outputPath: string;
@@ -163,10 +170,7 @@ async function handle(request: Request, userId: string): Promise<Response> {
         sizeBytes: number;
       }>(["render", "--payload", payloadPath], 300_000);
 
-      const updatedBilling = saveBillingState(
-        consumeOneClipCredit(billing, parsed.data.title),
-        userId
-      );
+      succeeded = true;
 
       const record: ExportedClipRecord = {
         id: exportId,
@@ -188,9 +192,10 @@ async function handle(request: Request, userId: string): Promise<Response> {
       return NextResponse.json({
         exportRecord: record,
         previewUrl: `/api/media/${encodeURIComponent(outputFile)}?bucket=renders`,
-        billing: updatedBilling,
+        billing: reservation.billing,
       });
     } finally {
+      if (!succeeded) reservation.refund();
       if (fs.existsSync(payloadPath)) {
         fs.unlinkSync(payloadPath);
       }

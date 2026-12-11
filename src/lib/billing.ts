@@ -83,7 +83,7 @@ export const PRICING_CATALOG: PricingProduct[] = [
     features: [
       "100 clip exports / month",
       "Zero ClipRewards watermark",
-      "Priority cloud Whisper transcription",
+      "OpenAI Whisper transcription (when configured)",
       "Cancel anytime",
     ],
     stripePriceEnv: "STRIPE_PRICE_PRO_MONTHLY",
@@ -101,7 +101,7 @@ export const PRICING_CATALOG: PricingProduct[] = [
     features: [
       "1,500 clip exports / year (125/mo)",
       "Zero ClipRewards watermark",
-      "Priority cloud Whisper + AI Hook Finder",
+      "AI Hook Finder",
       "2 months free vs monthly",
     ],
     stripePriceEnv: "STRIPE_PRICE_PRO_YEARLY",
@@ -281,6 +281,7 @@ export function applyProductPurchase(
     next.subscriptionStatus = "active";
     next.billingCycle = product.billingCycle || "monthly";
     next.monthlyAllowanceRemaining = product.monthlyAllowance || 100;
+    next.allowanceResetAt = new Date(Date.now() + 30 * 86400_000).toISOString();
     const days = product.billingCycle === "yearly" ? 365 : 30;
     next.renewalDate = new Date(Date.now() + days * 86400_000).toISOString();
     next.transactions.unshift({
@@ -295,4 +296,38 @@ export function applyProductPurchase(
 
   next.transactions = next.transactions.slice(0, 50);
   return next;
+}
+
+/** Plans are "per month", including yearly ones: top the allowance up when a month has passed. */
+export function refillAllowance(state: UserBillingState, now = Date.now()): UserBillingState {
+  if (state.plan === "free" || !state.allowanceResetAt || !state.renewalDate) return state;
+  const resetAt = Date.parse(state.allowanceResetAt);
+  if (now < resetAt || resetAt >= Date.parse(state.renewalDate)) return state;
+  const product = PRICING_CATALOG.find((p) => p.planTier === state.plan);
+  const month = 30 * 86400_000;
+  const nextReset = resetAt + (Math.floor((now - resetAt) / month) + 1) * month;
+  return {
+    ...state,
+    monthlyAllowanceRemaining: product?.monthlyAllowance || 0,
+    allowanceResetAt: new Date(nextReset).toISOString(),
+  };
+}
+
+/** Return the one credit taken from `before` when a render fails. */
+export function refundCredit(
+  current: UserBillingState,
+  before: UserBillingState,
+  after: UserBillingState
+): UserBillingState {
+  const back = (key: "freeClipsRemaining" | "monthlyAllowanceRemaining" | "creditsBalance") =>
+    current[key] + (before[key] - after[key]);
+  const added = after.transactions[0]?.id;
+  return {
+    ...current,
+    freeClipsRemaining: back("freeClipsRemaining"),
+    monthlyAllowanceRemaining: back("monthlyAllowanceRemaining"),
+    creditsBalance: back("creditsBalance"),
+    totalClipsExported: Math.max(0, current.totalClipsExported - 1),
+    transactions: current.transactions.filter((t) => t.id !== added),
+  };
 }

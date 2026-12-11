@@ -115,6 +115,8 @@ export interface UserBillingState {
   billingCycle: "none" | "monthly" | "yearly";
   renewalDate: string | null;
   stripeCustomerId?: string;
+  stripeSubscriptionId?: string;
+  allowanceResetAt?: string | null;
   transactions: BillingTransaction[];
 }
 

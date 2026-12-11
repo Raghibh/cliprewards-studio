@@ -61,6 +61,7 @@ export async function POST(request: Request) {
         mode,
         line_items: [lineItem],
         client_reference_id: userId,
+        ...(mode === "subscription" ? { subscription_data: { metadata: { userId } } } : {}),
         metadata: {
           productId: product.id,
           userId,
@@ -73,6 +74,11 @@ export async function POST(request: Request) {
         mode: "stripe",
         checkoutUrl: session.url,
       });
+    }
+
+    // Without Stripe, free "demo" activation is for local development only.
+    if (process.env.NODE_ENV === "production") {
+      return NextResponse.json({ error: "Payments are not set up yet." }, { status: 503 });
     }
 
     const current = getBillingState(userId);
