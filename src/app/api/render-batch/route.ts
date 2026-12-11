@@ -128,6 +128,7 @@ async function handle(request: Request, userId: string): Promise<Response> {
 
     for (const item of parsed.data.clips) {
       if (item.endTime <= item.startTime + 0.4) continue;
+      if (source.duration > 0 && item.startTime >= source.duration) continue;
 
       const exportId = `batch_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       const outputFile = `${exportId}.mp4`;

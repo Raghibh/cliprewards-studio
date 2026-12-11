@@ -113,6 +113,10 @@ async function handle(request: Request, userId: string): Promise<Response> {
       ? getVideoSource(parsed.data.brollSourceId, userId)
       : undefined;
 
+    if (source.duration > 0 && parsed.data.startTime >= source.duration) {
+      return NextResponse.json({ error: "The clip starts after the video ends." }, { status: 400 });
+    }
+
     if (parsed.data.endTime <= parsed.data.startTime + 0.4) {
       return NextResponse.json(
         { error: "Clip duration must be at least 0.5 seconds." },
