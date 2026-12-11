@@ -2,9 +2,9 @@ import { NextResponse } from "next/server";
 import { getCurrentUserId, signInRequired } from "@/lib/auth";
 import fs from "node:fs";
 import path from "node:path";
-import { assertSafeMedia } from "@/lib/media";
-import { addVideoSource, setFileOwner, UPLOADS_DIR } from "@/lib/store";
-import { withJobSlot } from "@/lib/limits";
+import { assertSafeMedia, SAMPLE_FILE } from "@/lib/media";
+import { addVideoSource, RENDERS_DIR, setFileOwner, UPLOADS_DIR } from "@/lib/store";
+import { cleanOldFiles, uploadTooLarge, withJobSlot } from "@/lib/limits";
 import type { VideoSource } from "@/lib/types";
 import { runWorker } from "@/lib/worker";
 
@@ -17,6 +17,10 @@ export async function POST(request: Request) {
 }
 
 async function handle(request: Request, userId: string): Promise<Response> {
+  const tooLarge = uploadTooLarge(request);
+  if (tooLarge) return tooLarge;
+  cleanOldFiles([UPLOADS_DIR, RENDERS_DIR], [SAMPLE_FILE]);
+
   try {
     const formData = await request.formData();
     const file = formData.get("file");

@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { NextResponse } from "next/server";
 
 const hits = new Map<string, number[]>();
@@ -27,5 +29,31 @@ export async function withJobSlot(userId: string, job: () => Promise<Response>):
     return await job();
   } finally {
     running.set(userId, (running.get(userId) || 1) - 1);
+  }
+}
+
+const MAX_UPLOAD_MB = Number(process.env.MAX_UPLOAD_MB) || 1024;
+
+/** Reject oversized uploads before the body is read into memory. */
+export function uploadTooLarge(request: Request): NextResponse | null {
+  const length = Number(request.headers.get("content-length"));
+  if (length && length <= MAX_UPLOAD_MB * 1024 * 1024) return null;
+  return NextResponse.json(
+    { error: `Upload is too large. The limit is ${MAX_UPLOAD_MB} MB.` },
+    { status: 413 }
+  );
+}
+
+/** If RETENTION_DAYS is set, delete uploads and renders older than that. */
+export function cleanOldFiles(dirs: string[], keep: string[]): void {
+  const days = Number(process.env.RETENTION_DAYS);
+  if (!days) return;
+  const cutoff = Date.now() - days * 86400_000;
+  for (const dir of dirs) {
+    if (!fs.existsSync(dir)) continue;
+    for (const name of fs.readdirSync(dir)) {
+      const file = path.join(dir, name);
+      if (!keep.includes(name) && fs.statSync(file).mtimeMs < cutoff) fs.rmSync(file, { force: true });
+    }
   }
 }

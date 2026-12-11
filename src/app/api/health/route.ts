@@ -16,7 +16,7 @@ export async function GET() {
   }
 
   try {
-    await execFileAsync(process.env.PYTHON_BIN || "python", ["--version"], { timeout: 5000 });
+    await execFileAsync(process.env.PYTHON_BIN || (process.platform === "win32" ? "python" : "python3"), ["--version"], { timeout: 5000 });
     pythonOk = true;
   } catch {
     pythonOk = false;

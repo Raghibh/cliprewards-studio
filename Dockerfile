@@ -32,6 +32,10 @@ COPY . .
 # Build Next.js production bundle
 RUN npm run build
 
+# Do not run as root
+RUN mkdir -p .workspace && chown -R node:node .workspace .next
+USER node
+
 # Persist uploads, renders, and local workspace db
 VOLUME ["/app/.workspace"]
 
