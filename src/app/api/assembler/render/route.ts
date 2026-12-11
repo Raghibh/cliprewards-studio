@@ -11,6 +11,7 @@ import {
   saveBillingState,
   WORKSPACE_DIR,
 } from "@/lib/store";
+import { resolveUpload } from "@/lib/media";
 import type { ExportedClipRecord } from "@/lib/types";
 import { runAssemblerWorker } from "@/lib/worker";
 
@@ -58,13 +59,13 @@ const assembleSchema = z.object({
     .default([]),
   style: z.object({
     presetId: z.string(),
-    fontFamily: z.string(),
+    fontFamily: z.string().max(60).regex(/^[A-Za-z0-9 _-]+$/),
     fontSize: z.number().min(28).max(120),
-    primaryColor: z.string(),
-    highlightColor: z.string(),
-    outlineColor: z.string(),
+    primaryColor: z.string().regex(/^#[0-9a-fA-F]{3,8}$/),
+    highlightColor: z.string().regex(/^#[0-9a-fA-F]{3,8}$/),
+    outlineColor: z.string().regex(/^#[0-9a-fA-F]{3,8}$/),
     backgroundEnabled: z.boolean(),
-    backgroundColor: z.string(),
+    backgroundColor: z.string().regex(/^#[0-9a-fA-F]{3,8}$/),
     uppercase: z.boolean(),
     popScale: z.boolean(),
     xPercent: z.number().min(10).max(90),
@@ -98,6 +99,15 @@ export async function POST(request: Request) {
       );
     }
 
+    let clips, voiceoverPath, musicPath;
+    try {
+      clips = parsed.data.clips.map((c) => ({ ...c, path: resolveUpload(c.path) }));
+      voiceoverPath = parsed.data.voiceoverPath ? resolveUpload(parsed.data.voiceoverPath) : "";
+      musicPath = parsed.data.musicPath ? resolveUpload(parsed.data.musicPath) : "";
+    } catch (err) {
+      return NextResponse.json({ error: (err as Error).message }, { status: 400 });
+    }
+
     fs.mkdirSync(RENDERS_DIR, { recursive: true });
     const exportId = `asm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const outputFile = `${exportId}.mp4`;
@@ -108,9 +118,9 @@ export async function POST(request: Request) {
       payloadPath,
       JSON.stringify(
         {
-          clips: parsed.data.clips,
-          voiceoverPath: parsed.data.voiceoverPath,
-          musicPath: parsed.data.musicPath,
+          clips,
+          voiceoverPath,
+          musicPath,
           musicVolume: parsed.data.musicVolume,
           ducking: parsed.data.ducking,
           crossfadeSec: parsed.data.crossfadeSec,

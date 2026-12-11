@@ -7,12 +7,29 @@ import { runWorker } from "@/lib/worker";
 
 export const runtime = "nodejs";
 
+const YOUTUBE_HOSTS = new Set([
+  "youtube.com",
+  "www.youtube.com",
+  "m.youtube.com",
+  "music.youtube.com",
+  "youtu.be",
+]);
+
+function isYouTubeUrl(value: string): boolean {
+  try {
+    const u = new URL(value);
+    return u.protocol === "https:" && YOUTUBE_HOSTS.has(u.hostname) && !u.port && !u.username;
+  } catch {
+    return false;
+  }
+}
+
 const youtubeSchema = z.object({
   url: z
     .string()
     .url()
     .refine(
-      (u) => /(youtube\.com|youtu\.be)/i.test(u),
+      isYouTubeUrl,
       "Please enter a valid YouTube URL (youtube.com or youtu.be)."
     ),
 });
@@ -54,7 +71,7 @@ export async function POST(request: Request) {
     };
 
     addVideoSource(source);
-    return NextResponse.json({ source });
+    return NextResponse.json({ source: { ...source, filePath: filename } });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to download YouTube video.";
     return NextResponse.json({ error: message }, { status: 500 });

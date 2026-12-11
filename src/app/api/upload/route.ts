@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import fs from "node:fs";
 import path from "node:path";
+import { assertSafeMedia } from "@/lib/media";
 import { addVideoSource, UPLOADS_DIR } from "@/lib/store";
 import type { VideoSource } from "@/lib/types";
 import { runWorker } from "@/lib/worker";
@@ -34,6 +35,7 @@ export async function POST(request: Request) {
 
     const buffer = Buffer.from(await file.arrayBuffer());
     fs.writeFileSync(destPath, buffer);
+    await assertSafeMedia(destPath);
 
     const probed = await runWorker<{ duration: number; width: number; height: number }>([
       "probe",
@@ -55,7 +57,7 @@ export async function POST(request: Request) {
     };
 
     addVideoSource(source);
-    return NextResponse.json({ source });
+    return NextResponse.json({ source: { ...source, filePath: filename } });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Upload failed.";
     return NextResponse.json({ error: message }, { status: 500 });

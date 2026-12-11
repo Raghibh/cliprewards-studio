@@ -56,7 +56,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       voiceoverId: id,
-      filePath: outPath,
+      filePath: outFile,
       audioUrl: `/api/media/${encodeURIComponent(outFile)}?bucket=uploads`,
       duration: result.duration,
       wordCount: result.wordCount,

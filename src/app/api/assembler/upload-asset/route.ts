@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import fs from "node:fs";
 import path from "node:path";
+import { assertSafeMedia } from "@/lib/media";
 import { UPLOADS_DIR } from "@/lib/store";
 import type { AssemblerAsset } from "@/lib/types";
 import { runWorker } from "@/lib/worker";
@@ -45,6 +46,7 @@ export async function POST(request: Request) {
 
     const buffer = Buffer.from(await file.arrayBuffer());
     fs.writeFileSync(destPath, buffer);
+    await assertSafeMedia(destPath);
 
     let duration = kind === "image" ? 4.5 : 5.0;
     let width: number | undefined;
@@ -69,7 +71,7 @@ export async function POST(request: Request) {
       id,
       kind,
       name: file.name,
-      filePath: destPath,
+      filePath: filename,
       streamUrl: `/api/media/${encodeURIComponent(filename)}?bucket=uploads`,
       duration,
       width,

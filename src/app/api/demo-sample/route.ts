@@ -161,7 +161,7 @@ export async function POST() {
 
     addVideoSource(source);
     return NextResponse.json({
-      source,
+      source: { ...source, filePath: filename },
       cues: DEMO_CUES,
       hooks: DEMO_HOOKS,
       waveform: DEMO_WAVEFORM,
